@@ -60,6 +60,20 @@ static func verify(pin: String) -> bool:
 	return _hash(salt, pin) == stored
 
 
+## Raises the lock screen immediately if the lock is enabled. Called when the
+## system is about to suspend so the device is already locked before the
+## display turns off, instead of only after it wakes up again. Does nothing
+## when the lock is disabled or already displayed.
+static func lock_now() -> void:
+	if not is_enabled():
+		return
+	var state_machine := load("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+	var lock_state := load("res://assets/state/states/pin_lock.tres") as State
+	if state_machine.has_state(lock_state):
+		return
+	state_machine.push_state(lock_state)
+
+
 ## Returns the salted SHA-256 hash of the given PIN as a hex string.
 static func _hash(salt: String, pin: String) -> String:
 	var ctx := HashingContext.new()

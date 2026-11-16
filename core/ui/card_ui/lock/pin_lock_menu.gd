@@ -127,34 +127,39 @@ func _on_wrong_pin() -> void:
 
 
 # Hide the controller focus ring when input arrives from touch, mouse, or the
-# physical keyboard, and bring it back when the controller is used again.
-# Arrow keys navigate the pad exactly like the dpad does, so they restore the
-# ring instead of hiding it. Typing a digit keeps the (hidden) reference key
-# pointing at the pad button for that digit, so the next arrow press
-# continues from the last typed number instead of jumping to the corner.
+# physical keyboard, and bring it back when the dpad or arrow keys are used
+# again. Navigation is unified across every input source so the ring always
+# continues from the last key used, whether it was pressed on the pad or
+# typed on a keyboard. Enter acts like the controller A button: it presses
+# the button the ring is on, or submits the PIN when nothing is selected.
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 
-	# Navigation from any source. A physical keyboard sends arrow keys as
-	# InputEventKey while the controller dpad arrives as ui_* InputEventAction
-	# events translated by InputPlumber; both must keep moving the controller
-	# focus ring from the last used key even after typing or touch hid it.
+	# Direction navigation comes first. is_action_pressed() matches both the
+	# ui_* action events InputPlumber delivers for the controller dpad and
+	# the arrow InputEventKeys a physical keyboard sends, because the InputMap
+	# maps both to the same actions. Keyboard arrows therefore take the exact
+	# same path as the dpad and continue from the last typed number.
+	if event.is_action_pressed("ui_left"):
+		_navigate_or_swallow("left")
+		return
+	if event.is_action_pressed("ui_right"):
+		_navigate_or_swallow("right")
+		return
+	if event.is_action_pressed("ui_up"):
+		_navigate_or_swallow("up")
+		return
+	if event.is_action_pressed("ui_down"):
+		_navigate_or_swallow("down")
+		return
+
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_event := event as InputEventKey
-		match key_event.keycode:
-			KEY_LEFT:
-				_navigate_or_swallow("left")
-				return
-			KEY_RIGHT:
-				_navigate_or_swallow("right")
-				return
-			KEY_UP:
-				_navigate_or_swallow("up")
-				return
-			KEY_DOWN:
-				_navigate_or_swallow("down")
-				return
+		# Enter presses the selected pad button, like A on a controller.
+		if key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
+			_press_selected_key_or_submit()
+			return
 		var typed := _pad_button_for_text(String.chr(key_event.unicode))
 		if typed != null:
 			# Remember the typed digit as the ring position and drop focus
@@ -176,14 +181,22 @@ func _input(event: InputEvent) -> void:
 		_hide_focus_ring()
 		return
 
-	if event.is_action_pressed("ui_left"):
-		_navigate_or_swallow("left")
-	elif event.is_action_pressed("ui_right"):
-		_navigate_or_swallow("right")
-	elif event.is_action_pressed("ui_up"):
-		_navigate_or_swallow("up")
-	elif event.is_action_pressed("ui_down"):
-		_navigate_or_swallow("down")
+
+# Enter behaves like the controller A button: it presses whatever button the
+# focus ring is currently on. When nothing is selected it submits the entered
+# PIN instead.
+func _press_selected_key_or_submit() -> void:
+	get_viewport().set_input_as_handled()
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is Button and is_instance_valid(focused) and focused.is_visible_in_tree():
+		# Drive the button through its signals the same way a physical press
+		# does; the keypad routes input on button_up, other buttons use
+		# pressed. Consumed above, so the built-in activation cannot fire too.
+		(focused as Button).pressed.emit()
+		if is_instance_valid(focused):
+			(focused as Button).button_up.emit()
+		return
+	_try_submit()
 
 
 # Runs _navigate_from_ring for the given direction ("left", "right", "up" or
@@ -194,29 +207,33 @@ func _navigate_or_swallow(direction: String) -> void:
 		get_viewport().set_input_as_handled()
 
 
-# Moves the controller focus from the remembered pad key in the requested
-# direction when nothing on the pad currently holds focus: the ring was hidden
-# by touch, mouse or keyboard typing and the arrow press both reveals it and
-# moves it. Returns true when the event was acted upon. Godot's built-in
+# Moves the controller focus one key in the requested direction, always
+# continuing from the last used key: the pad button that currently holds
+# focus, or the key remembered in _ring_key when typing or touch has hidden
+# the ring. Returns true when the event was acted upon. Godot's built-in
 # navigation would otherwise need the key to already be focused, which would
 # silently eat the first arrow press after any touch or typing.
 func _navigate_from_ring(direction: String) -> bool:
-	if not is_instance_valid(_ring_key) or get_viewport().gui_get_focus_owner() != null:
+	var origin := _ring_key
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and osk.is_ancestor_of(focused):
+		origin = focused
+	if not is_instance_valid(origin):
 		return false
 	var next: NodePath
 	match direction:
 		"left":
-			next = _ring_key.focus_neighbor_left
+			next = origin.focus_neighbor_left
 		"right":
-			next = _ring_key.focus_neighbor_right
+			next = origin.focus_neighbor_right
 		"up":
-			next = _ring_key.focus_neighbor_top
+			next = origin.focus_neighbor_top
 		"down":
-			next = _ring_key.focus_neighbor_bottom
+			next = origin.focus_neighbor_bottom
 	if next.is_empty():
 		return false
-	_ring_key.grab_focus()
-	var target := _ring_key.get_node_or_null(next) as Control
+	origin.grab_focus()
+	var target := origin.get_node_or_null(next) as Control
 	if target == null or not target.is_visible_in_tree():
 		return true
 	target.grab_focus()
@@ -225,6 +242,7 @@ func _navigate_from_ring(direction: String) -> bool:
 	# when nothing is focused. Queued first, it would otherwise win. Ours is
 	# queued now, so it runs last and the ring lands where the user expects.
 	target.grab_focus.call_deferred()
+	_ring_key = target
 	return true
 
 
@@ -272,6 +290,3 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_BACKSPACE:
 			get_viewport().set_input_as_handled()
 			pin_field.delete_char_at_caret()
-		KEY_ENTER, KEY_KP_ENTER:
-			get_viewport().set_input_as_handled()
-			_try_submit()

@@ -31,10 +31,20 @@ func _on_state_entered(_from: State) -> void:
 
 func _on_systemctl_cmd(command: String) -> void:
 	state_machine.clear_states()
+	# Lock the device as part of suspending so the PIN screen is already
+	# displayed before the system sleeps, not only once it wakes up.
+	if command == "suspend":
+		PinLock.lock_now()
 	var exec := func():
 		var output: Array = []
 		if OS.execute("systemctl", [command], output) != OK:
 			logger.warn("Failed to " + command + ": '" + output[0] + "'")
+	# Do not sleep until the lock screen has actually been presented: wait
+	# for the next frames to finish drawing so the display can never show
+	# anything other than the PIN screen when it powers off.
+	if command == "suspend":
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
 	exec.call_deferred()
 
 

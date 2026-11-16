@@ -179,23 +179,29 @@ func _input(event: InputEvent) -> void:
 
 	# Same focus-ring behaviour as the lock menu: arrows and the dpad keep
 	# (or restore) the ring, typing and touching hide it while remembering
-	# where the last used key was. The dpad arrives as ui_* InputEventAction
-	# events through InputPlumber while a physical keyboard sends InputEventKey.
+	# where the last used key was. Direction events are checked first:
+	# is_action_pressed() matches both InputPlumber's ui_* actions from the
+	# dpad and the arrow InputEventKeys of a physical keyboard, so both take
+	# the identical path and continue from the last typed number.
+	if event.is_action_pressed("ui_left"):
+		_navigate_or_swallow("left")
+		return
+	if event.is_action_pressed("ui_right"):
+		_navigate_or_swallow("right")
+		return
+	if event.is_action_pressed("ui_up"):
+		_navigate_or_swallow("up")
+		return
+	if event.is_action_pressed("ui_down"):
+		_navigate_or_swallow("down")
+		return
+
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_event := event as InputEventKey
-		match key_event.keycode:
-			KEY_LEFT:
-				_navigate_or_swallow("left")
-				return
-			KEY_RIGHT:
-				_navigate_or_swallow("right")
-				return
-			KEY_UP:
-				_navigate_or_swallow("up")
-				return
-			KEY_DOWN:
-				_navigate_or_swallow("down")
-				return
+		# Enter presses the selected pad button, like A on a controller.
+		if key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
+			_press_selected_key_or_submit()
+			return
 		var typed := _pad_button_for_text(String.chr(key_event.unicode))
 		if typed != null:
 			# Remember the typed digit as the ring position and drop focus
@@ -216,14 +222,21 @@ func _input(event: InputEvent) -> void:
 		_hide_focus_ring()
 		return
 
-	if event.is_action_pressed("ui_left"):
-		_navigate_or_swallow("left")
-	elif event.is_action_pressed("ui_right"):
-		_navigate_or_swallow("right")
-	elif event.is_action_pressed("ui_up"):
-		_navigate_or_swallow("up")
-	elif event.is_action_pressed("ui_down"):
-		_navigate_or_swallow("down")
+
+# Enter behaves like the controller A button: it presses whatever button the
+# focus ring is currently on (including Cancel). When nothing is selected it
+# falls back to the on-screen submit behaviour. Mirrors the lock menu.
+func _press_selected_key_or_submit() -> void:
+	get_viewport().set_input_as_handled()
+	if _busy:
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is Button and is_instance_valid(focused) and focused.is_visible_in_tree():
+		(focused as Button).pressed.emit()
+		if is_instance_valid(focused):
+			(focused as Button).button_up.emit()
+		return
+	_on_submitted()
 
 
 # Runs _navigate_from_ring for the given direction and consumes the event when
@@ -233,27 +246,31 @@ func _navigate_or_swallow(direction: String) -> void:
 		get_viewport().set_input_as_handled()
 
 
-# Moves the controller focus from the remembered pad key in the requested
-# direction when nothing on the pad currently holds focus; the ring was hidden
-# by touch, mouse or keyboard typing and the arrow press both reveals and
-# moves it. Mirrors the helper in the lock menu.
+# Moves the controller focus one key in the requested direction, always
+# continuing from the last used key: the pad button that currently holds
+# focus, or the key remembered in _ring_key when typing or touch has hidden
+# the ring. Mirrors the helper in the lock menu.
 func _navigate_from_ring(direction: String) -> bool:
-	if not is_instance_valid(_ring_key) or get_viewport().gui_get_focus_owner() != null:
+	var origin := _ring_key
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and osk.is_ancestor_of(focused):
+		origin = focused
+	if not is_instance_valid(origin):
 		return false
 	var next: NodePath
 	match direction:
 		"left":
-			next = _ring_key.focus_neighbor_left
+			next = origin.focus_neighbor_left
 		"right":
-			next = _ring_key.focus_neighbor_right
+			next = origin.focus_neighbor_right
 		"up":
-			next = _ring_key.focus_neighbor_top
+			next = origin.focus_neighbor_top
 		"down":
-			next = _ring_key.focus_neighbor_bottom
+			next = origin.focus_neighbor_bottom
 	if next.is_empty():
 		return false
-	_ring_key.grab_focus()
-	var target := _ring_key.get_node_or_null(next) as Control
+	origin.grab_focus()
+	var target := origin.get_node_or_null(next) as Control
 	if target == null or not target.is_visible_in_tree():
 		return true
 	target.grab_focus()
@@ -261,6 +278,7 @@ func _navigate_from_ring(direction: String) -> bool:
 	# deferred _find_focus grab, which it queues when nothing is focused.
 	# Mirrors the helper in the lock menu.
 	target.grab_focus.call_deferred()
+	_ring_key = target
 	return true
 
 

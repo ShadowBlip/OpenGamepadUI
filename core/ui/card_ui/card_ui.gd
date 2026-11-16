@@ -355,6 +355,14 @@ func _input(event: InputEvent) -> void:
 		for connection in power_timer.timeout.get_connections():
 			power_timer.timeout.disconnect(connection["callable"] as Callable)
 		power_timer.stop()
+		# Lock the device as part of suspending so the PIN screen is already
+		# displayed before the system sleeps, not only once it wakes up.
+		PinLock.lock_now()
+		# Do not sleep until the lock screen has actually been presented:
+		# wait for the next frames to finish drawing so the display can
+		# never show anything other than the PIN screen when it powers off.
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
 		var output: Array = []
 		if OS.execute("systemctl", ["suspend"], output) != OK:
 			logger.warn("Failed to suspend: '" + output[0] + "'")
