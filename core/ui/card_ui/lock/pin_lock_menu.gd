@@ -125,7 +125,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.unicode >= 48 and event.unicode <= 57:
 		get_viewport().set_input_as_handled()
 		if pin_field.text.length() < 6:
-			pin_field.insert_text_at_caret(chr(event.unicode))
+			pin_field.insert_text_at_caret(String.chr(event.unicode))
 			pin_field.text_changed.emit(pin_field.text)
 		return
 
