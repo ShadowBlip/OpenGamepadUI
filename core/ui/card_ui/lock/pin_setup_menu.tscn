@@ -1,0 +1,94 @@
+[gd_scene load_steps=5 format=3 uid="uid://bpinssetupsc7"]
+
+[ext_resource type="Script" path="res://core/ui/card_ui/lock/pin_setup_menu.gd" id="1_ps01"]
+[ext_resource type="PackedScene" uid="uid://vf4sij64f82b" path="res://core/ui/common/osk/on_screen_keyboard.tscn" id="2_ps02"]
+[ext_resource type="Resource" uid="uid://c1numpad7l3y" path="res://assets/keyboard/layouts/pin_numpad_layout.tres" id="3_ps03"]
+[ext_resource type="PackedScene" uid="uid://c71ayw7pcw6u6" path="res://core/ui/components/card_button.tscn" id="4_ps04"]
+
+[node name="PinSetupMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_ps01")
+
+[node name="Background" type="Panel" parent="."]
+self_modulate = Color(0, 0, 0, 0.97)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 60
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 60
+theme_override_constants/margin_bottom = 20
+
+[node name="CenterContainer" type="CenterContainer" parent="MarginContainer"]
+layout_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer/CenterContainer"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="TitleLabel" type="Label" parent="MarginContainer/CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeaderLarge"
+text = "Set a new 6-digit PIN"
+horizontal_alignment = 1
+
+[node name="PinContainer" type="CenterContainer" parent="MarginContainer/CenterContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="PinInput" type="LineEdit" parent="MarginContainer/CenterContainer/VBoxContainer/PinContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 60)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 40
+secret = true
+secret_character = "*"
+alignment = 1
+max_length = 6
+focus_mode = 0
+caret_force_displayed = true
+
+[node name="MsgLabel" type="Label" parent="MarginContainer/CenterContainer/VBoxContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.45, 1)
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 1
+
+[node name="Keyboard" parent="MarginContainer/CenterContainer/VBoxContainer" instance=ExtResource("2_ps02")]
+unique_name_in_owner = true
+z_index = 0
+custom_minimum_size = Vector2(600, 400)
+layout_mode = 2
+size_flags_horizontal = 4
+layout = ExtResource("3_ps03")
+closable = false
+
+[node name="CancelButtonContainer" type="CenterContainer" parent="MarginContainer/CenterContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="CancelButton" parent="MarginContainer/CenterContainer/VBoxContainer/CancelButtonContainer" instance=ExtResource("4_ps04")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 60)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Cancel  (B)"

@@ -21,6 +21,9 @@ var keyboard_instance := load("res://core/global/keyboard_instance.tres") as Key
 var _context: KeyboardContext
 # Whether entry is temporarily paused after a wrong PIN.
 var _cooldown := false
+# The numpad key the controller focus ring was on before it got hidden by
+# touch, mouse, or keyboard input; the ring returns to it on controller use.
+var _ring_key: Control
 var logger := Log.get_logger("PinLockMenu", Log.LEVEL.INFO)
 
 @onready var osk := $%Keyboard as OnScreenKeyboard
@@ -121,6 +124,24 @@ func _on_wrong_pin() -> void:
 	if is_visible_in_tree() and keyboard_instance.context != _context:
 		keyboard_instance.set_context(_context)
 		osk.open()
+
+
+# Hide the controller focus ring when input arrives from touch, mouse, or the
+# physical keyboard, and bring it back when the controller is used again.
+# This mirrors the behaviour of the search keyboard.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+
+	if event is InputEventScreenTouch or event is InputEventMouseButton \
+			or event is InputEventKey:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused and osk.is_ancestor_of(focused):
+			_ring_key = focused
+			focused.release_focus()
+	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if is_instance_valid(_ring_key) and get_viewport().gui_get_focus_owner() == null:
+			_ring_key.grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:

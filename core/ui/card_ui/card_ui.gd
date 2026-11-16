@@ -300,7 +300,7 @@ func _on_boot_video_player_finished() -> void:
 	_last_ticks_ms = Time.get_ticks_msec()
 	var sleep_watch := Timer.new()
 	sleep_watch.name = "SleepWatch"
-	sleep_watch.wait_time = 1.0
+	sleep_watch.wait_time = 0.25
 	sleep_watch.timeout.connect(_on_sleep_watch_timeout)
 	add_child(sleep_watch)
 	sleep_watch.start()
