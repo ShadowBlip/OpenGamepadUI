@@ -63,6 +63,7 @@ func _on_exited() -> void:
 
 # Automatically submit once all 6 digits have been entered.
 func _on_pin_text_changed(new_text: String) -> void:
+	logger.info("LOCK-DBG text changed: len=%d" % new_text.length())
 	error_label.text = ""
 	if new_text.length() >= 6:
 		_try_submit()
@@ -124,7 +125,14 @@ func _on_wrong_pin() -> void:
 		osk.open()
 
 
+func _input(event: InputEvent) -> void:
+	if is_visible_in_tree() and (event is InputEventScreenTouch or event is InputEventMouseButton):
+		logger.info("LOCK-DBG arrived: %s" % str(event))
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and (event is InputEventScreenTouch or event is InputEventMouseButton):
+		logger.info("LOCK-DBG unhandled: %s" % str(event))
 	if not is_visible_in_tree():
 		return
 
