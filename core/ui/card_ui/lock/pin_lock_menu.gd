@@ -101,6 +101,9 @@ func _on_wrong_pin() -> void:
 	_cooldown = true
 	pin_field.text = ""
 	error_label.text = "Incorrect PIN, try again"
+	logger.info("LOCK-DBG label set: text='%s' rect=%s vis=%s" % [error_label.text, error_label.get_global_rect(), error_label.is_visible_in_tree()])
+	await get_tree().process_frame
+	logger.info("LOCK-DBG label +1f: text='%s' rect=%s vis=%s" % [error_label.text, error_label.get_global_rect(), error_label.is_visible_in_tree()])
 	# Deaden the keypad for the duration of the cooldown.
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
