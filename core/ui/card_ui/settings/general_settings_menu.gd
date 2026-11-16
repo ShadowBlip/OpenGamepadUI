@@ -128,8 +128,8 @@ func _ready() -> void:
 	pin_toggle.button_pressed = PinLock.is_enabled()
 	_refresh_pin_buttons()
 	pin_toggle.toggled.connect(_on_pin_lock_toggled)
-	set_pin_button.pressed.connect(_open_pin_setup)
-	remove_pin_button.pressed.connect(_on_remove_pin_pressed)
+	set_pin_button.pressed.connect(_open_pin_setup.bind(false))
+	remove_pin_button.pressed.connect(_open_pin_setup.bind(true))
 
 	# Configure the language dropdown
 	var current_locale := SettingsManager.get_value("general", "locale", "en_US") as String
@@ -247,27 +247,23 @@ func _refresh_pin_buttons() -> void:
 func _on_pin_lock_toggled(toggled: bool) -> void:
 	if toggled and not PinLock.has_pin():
 		pin_toggle.button_pressed = false
-		_open_pin_setup()
+		_open_pin_setup(false)
 		return
 	PinLock.set_enabled(toggled)
 
 
-# Clears the stored code and disables the lock.
-func _on_remove_pin_pressed() -> void:
-	PinLock.clear_pin()
-	_refresh_pin_buttons()
-
-
-# Opens the full-screen "set new PIN" dialog above everything.
-func _open_pin_setup() -> void:
+# Opens the full-screen PIN dialog above everything. When a code is already
+# stored, the dialog first asks for it before allowing a change or removal.
+func _open_pin_setup(remove: bool) -> void:
 	if is_instance_valid(_pin_setup_menu):
 		return
 	_pin_setup_menu = preload("res://core/ui/card_ui/lock/pin_setup_menu.tscn").instantiate()
+	_pin_setup_menu.mode = PinSetupMenu.MODE_REMOVE if remove else PinSetupMenu.MODE_CHANGE
 	_pin_setup_menu.tree_exited.connect(_on_pin_setup_closed)
 	get_tree().root.add_child(_pin_setup_menu)
 
 
-# The setup dialog closed (saved or cancelled): update the rows.
+# The setup dialog closed (saved, removed or cancelled): update the rows.
 func _on_pin_setup_closed() -> void:
 	_refresh_pin_buttons()
 	if set_pin_button.is_visible_in_tree():

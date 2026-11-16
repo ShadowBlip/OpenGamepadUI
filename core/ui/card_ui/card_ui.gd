@@ -316,9 +316,15 @@ func _on_sleep_watch_timeout() -> void:
 	_last_ticks_ms = ticks_ms
 	# The wall clock gained time the monotonic clock did not: the system
 	# was suspended and has just resumed.
-	if drift_ms > 10000.0 and not menu_state_machine.has_state(pin_lock_state):
-		if PinLock.is_enabled():
-			menu_state_machine.push_state(pin_lock_state)
+	if drift_ms > 5000.0:
+		print("[SLEEPWATCH] clock drift detected: ", drift_ms, "ms")
+		if not menu_state_machine.has_state(pin_lock_state) and PinLock.is_enabled():
+			print("[SLEEPWATCH] pushing lock state")
+			call_deferred("push_state", pin_lock_state)
+
+
+func push_state(state: State) -> void:
+	menu_state_machine.push_state(state)
 
 
 func _input(event: InputEvent) -> void:

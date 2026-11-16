@@ -128,20 +128,55 @@ func _on_wrong_pin() -> void:
 
 # Hide the controller focus ring when input arrives from touch, mouse, or the
 # physical keyboard, and bring it back when the controller is used again.
-# This mirrors the behaviour of the search keyboard.
+# Arrow keys navigate the pad exactly like the dpad does, so they restore the
+# ring instead of hiding it. Typing a digit keeps the (hidden) reference key
+# pointing at the pad button for that digit, so the next arrow press
+# continues from the last typed number instead of jumping to the corner.
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 
-	if event is InputEventScreenTouch or event is InputEventMouseButton \
-			or event is InputEventKey:
-		var focused := get_viewport().gui_get_focus_owner()
-		if focused and osk.is_ancestor_of(focused):
-			_ring_key = focused
-			focused.release_focus()
-	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key_event := event as InputEventKey
+		if key_event.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+			if get_viewport().gui_get_focus_owner() == null and is_instance_valid(_ring_key):
+				_ring_key.grab_focus()
+			return
+		var typed := _pad_button_for_text(String.chr(key_event.unicode))
+		if typed != null:
+			_ring_key = typed
+		else:
+			var focused_key := get_viewport().gui_get_focus_owner()
+			if focused_key and osk.is_ancestor_of(focused_key):
+				_ring_key = focused_key
+		_hide_focus_ring()
+		return
+
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		_hide_focus_ring()
+		return
+
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		if is_instance_valid(_ring_key) and get_viewport().gui_get_focus_owner() == null:
 			_ring_key.grab_focus()
+
+
+# Removes the focus ring, remembering which pad key held it.
+func _hide_focus_ring() -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and osk.is_ancestor_of(focused):
+		_ring_key = focused
+		focused.release_focus()
+
+
+# Returns the numpad button whose label is the given character, if any.
+func _pad_button_for_text(char: String) -> Button:
+	if char.length() != 1:
+		return null
+	for button in osk.find_children("*", "Button", true, false):
+		if (button as Button).text == char:
+			return button as Button
+	return null
 
 
 func _unhandled_input(event: InputEvent) -> void:

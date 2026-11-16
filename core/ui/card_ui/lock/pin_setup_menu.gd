@@ -1,24 +1,36 @@
 extends Control
 class_name PinSetupMenu
 
-## Full-screen dialog for choosing a new device PIN.
+## Full-screen dialog for changing or removing the device PIN.
 ##
-## Opened from the settings menu and displayed over the whole screen. The
-## user enters a new 6-digit code, then enters it a second time to confirm.
-## On success the code is stored and the PIN lock is enabled. The dialog can
-## be dismissed at any time with the cancel button, the gamepad B button, or
-## the Escape key, which leaves the previous configuration untouched.
+## Opened from the settings menu and displayed over the whole screen. When a
+## PIN already exists the user must enter it correctly before any change can
+## be made. For MODE_CHANGE the new code is then entered twice to confirm;
+## for MODE_REMOVE the lock is cleared as soon as the current code matches.
+## The dialog can be dismissed at any time with the cancel button, the
+## gamepad B button, or the Escape key, which leaves the previous
+## configuration untouched.
+
+## Asking for a new code (enter + confirm).
+const MODE_CHANGE := 0
+## Removing the stored code after verifying it.
+const MODE_REMOVE := 1
+
+## Which operation this dialog performs. Must be set before adding the
+## dialog to the tree (in _ready it is read to build the first stage).
+var mode := MODE_CHANGE
 
 var keyboard_instance := load("res://core/global/keyboard_instance.tres") as KeyboardInstance
 
 # The keyboard context routing numpad input into the PIN field.
 var _context: KeyboardContext
-# 1 = entering the new PIN, 2 = confirming it.
-var _stage := 1
+# 0 = verifying the current PIN, 1 = entering a new PIN, 2 = confirming it.
+# Stage 0 is skipped when no PIN is stored yet.
+var _stage := 0
 var _first_pin := ""
-# Set once the PIN has been saved; blocks input during the goodbye message.
+# Set once the operation completed; blocks input during the goodbye message.
 var _done := false
-# Set while the "PINs did not match" message is displayed.
+# Set while an error message is displayed and input is paused.
 var _busy := false
 # The numpad key the focus ring was on before touch/mouse/keyboard input
 # hid it; see the matching logic in the lock menu.
@@ -33,8 +45,23 @@ var logger := Log.get_logger("PinSetupMenu", Log.LEVEL.INFO)
 
 
 func _ready() -> void:
+	print("[SETUPDBG] _ready begin, mode=", mode, " has_pin=", PinLock.has_pin())
 	pin_field.text_changed.connect(_on_pin_text_changed)
 	cancel_button.pressed.connect(_close)
+	# Decide the first stage: existing PINs must be verified before anything
+	# can be changed or removed.
+	if PinLock.has_pin():
+		_stage = 0
+		title_label.text = "Enter current PIN"
+	else:
+		_stage = 1
+		title_label.text = "Set a new 6-digit PIN"
+	if mode == MODE_REMOVE:
+		if PinLock.has_pin():
+			title_label.text = "Enter current PIN to remove it"
+		else:
+			title_label.text = "No PIN is set"
+			msg_label.text = "Cancel this dialog to go back"
 	# Take input away from the settings menu behind this dialog and route
 	# the numpad into the PIN field, exactly like the lock menu does.
 	get_viewport().gui_release_focus()
@@ -42,10 +69,12 @@ func _ready() -> void:
 	_context.submitted.connect(_on_submitted)
 	keyboard_instance.set_context(_context)
 	logger.info("Setup dialog opened")
+	print("[SETUPDBG] _ready end, stage=", _stage)
 	osk.open()
 
 
 func _exit_tree() -> void:
+	print("[SETUPDBG] _exit_tree")
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
 
@@ -53,6 +82,7 @@ func _exit_tree() -> void:
 func _close() -> void:
 	if _done:
 		return
+	print("[SETUPDBG] _close called")
 	logger.info("Setup dialog cancelled")
 	queue_free()
 
@@ -73,30 +103,69 @@ func _on_submitted() -> void:
 func _advance() -> void:
 	if _done or _busy:
 		return
+
+	if _stage == 0:
+		# Verify the existing code before allowing any change.
+		if not PinLock.verify(pin_field.text):
+			print("[SETUPDBG] current pin wrong")
+			await _show_error("That PIN is not correct")
+			return
+		print("[SETUPDBG] current pin verified")
+		pin_field.text = ""
+		if mode == MODE_REMOVE:
+			_done = true
+			PinLock.clear_pin()
+			print("[SETUPDBG] pin cleared")
+			title_label.text = "PIN removed"
+			msg_label.text = ""
+			logger.info("PIN removed, lock disabled")
+			await get_tree().create_timer(1.0).timeout
+			queue_free()
+			return
+		_stage = 1
+		title_label.text = "Set a new 6-digit PIN"
+		return
+
 	if _stage == 1:
 		_first_pin = pin_field.text
 		_stage = 2
 		pin_field.text = ""
 		title_label.text = "Enter the PIN again"
+		print("[SETUPDBG] stage1 done, first len=", _first_pin.length())
 		return
 
+	print("[SETUPDBG] confirm stage, field=", pin_field.text, " first=", _first_pin)
 	if pin_field.text == _first_pin:
 		_done = true
+		print("[SETUPDBG] match, calling set_pin")
 		PinLock.set_pin(_first_pin, PinLock.generate_salt())
+		print("[SETUPDBG] set_pin returned, calling set_enabled")
 		PinLock.set_enabled(true)
+		print("[SETUPDBG] set_enabled returned")
 		title_label.text = "PIN saved!"
 		msg_label.text = ""
 		logger.info("New PIN configured, lock enabled")
 		if keyboard_instance.context == _context:
 			keyboard_instance.set_context(null)
 		await get_tree().create_timer(1.0).timeout
+		print("[SETUPDBG] timer done, queue_free")
 		queue_free()
 		return
 
 	# Mismatch: shake the keypad and start over.
+	print("[SETUPDBG] mismatch, resetting")
+	await _show_error("The PINs did not match. Start again.")
+	_stage = 1
+	_first_pin = ""
+	pin_field.text = ""
+	title_label.text = "Set a new 6-digit PIN"
+
+
+# Shake the keypad, show an error for a moment, then clear the field.
+func _show_error(message: String) -> void:
 	_busy = true
-	msg_label.text = "The PINs did not match. Start again."
-	logger.info("PIN confirmation mismatch")
+	msg_label.text = message
+	logger.info("Setup error: " + message)
 	var tween := create_tween()
 	var origin := osk.position
 	tween.tween_property(osk, "position:x", origin.x + 18.0, 0.05)
@@ -106,10 +175,7 @@ func _advance() -> void:
 	tween.tween_property(osk, "position:x", origin.x, 0.05)
 
 	await get_tree().create_timer(1.2).timeout
-	_stage = 1
-	_first_pin = ""
 	pin_field.text = ""
-	title_label.text = "Set a new 6-digit PIN"
 	msg_label.text = ""
 	_busy = false
 
@@ -121,21 +187,55 @@ func _input(event: InputEvent) -> void:
 	# B / Escape / the on-screen Cancel button dismiss the dialog. The event
 	# is swallowed so the settings menu behind does not also go back.
 	if _is_back(event):
+		print("[SETUPDBG] back event: ", event)
 		get_viewport().set_input_as_handled()
 		_close()
 		return
 
-	# Keep the controller focus ring hidden while touch/mouse/keyboard is
-	# being used; the ring returns as soon as the controller is used again.
-	if event is InputEventScreenTouch or event is InputEventMouseButton \
-			or event is InputEventKey:
-		var focused := get_viewport().gui_get_focus_owner()
-		if focused and osk.is_ancestor_of(focused):
-			_ring_key = focused
-			focused.release_focus()
-	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+	# Same focus-ring behaviour as the lock menu: arrows and the dpad keep
+	# (or restore) the ring, typing and touching hide it while remembering
+	# where the last used key was.
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key_event := event as InputEventKey
+		if key_event.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+			if get_viewport().gui_get_focus_owner() == null and is_instance_valid(_ring_key):
+				_ring_key.grab_focus()
+			return
+		var typed := _pad_button_for_text(String.chr(key_event.unicode))
+		if typed != null:
+			_ring_key = typed
+		else:
+			var focused_key := get_viewport().gui_get_focus_owner()
+			if focused_key and osk.is_ancestor_of(focused_key):
+				_ring_key = focused_key
+		_hide_focus_ring()
+		return
+
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		_hide_focus_ring()
+		return
+
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		if is_instance_valid(_ring_key) and get_viewport().gui_get_focus_owner() == null:
 			_ring_key.grab_focus()
+
+
+# Removes the focus ring, remembering which pad key held it.
+func _hide_focus_ring() -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and osk.is_ancestor_of(focused):
+		_ring_key = focused
+		focused.release_focus()
+
+
+# Returns the numpad button whose label is the given character, if any.
+func _pad_button_for_text(char: String) -> Button:
+	if char.length() != 1:
+		return null
+	for button in osk.find_children("*", "Button", true, false):
+		if (button as Button).text == char:
+			return button as Button
+	return null
 
 
 func _is_back(event: InputEvent) -> bool:
