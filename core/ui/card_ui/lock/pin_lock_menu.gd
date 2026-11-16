@@ -136,15 +136,34 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
 
+	# Navigation from any source. A physical keyboard sends arrow keys as
+	# InputEventKey while the controller dpad arrives as ui_* InputEventAction
+	# events translated by InputPlumber; both must keep moving the controller
+	# focus ring from the last used key even after typing or touch hid it.
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_event := event as InputEventKey
-		if key_event.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
-			if get_viewport().gui_get_focus_owner() == null and is_instance_valid(_ring_key):
-				_ring_key.grab_focus()
-			return
+		match key_event.keycode:
+			KEY_LEFT:
+				_navigate_or_swallow("left")
+				return
+			KEY_RIGHT:
+				_navigate_or_swallow("right")
+				return
+			KEY_UP:
+				_navigate_or_swallow("up")
+				return
+			KEY_DOWN:
+				_navigate_or_swallow("down")
+				return
 		var typed := _pad_button_for_text(String.chr(key_event.unicode))
 		if typed != null:
+			# Remember the typed digit as the ring position and drop focus
+			# without letting _hide_focus_ring overwrite it with the key that
+			# merely still held focus from before.
 			_ring_key = typed
+			var focused_typed := get_viewport().gui_get_focus_owner()
+			if focused_typed and osk.is_ancestor_of(focused_typed):
+				focused_typed.release_focus()
 		else:
 			var focused_key := get_viewport().gui_get_focus_owner()
 			if focused_key and osk.is_ancestor_of(focused_key):
@@ -152,13 +171,61 @@ func _input(event: InputEvent) -> void:
 		_hide_focus_ring()
 		return
 
+	# Touch or mouse use hides the controller ring like the keyboard does.
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
 		_hide_focus_ring()
 		return
 
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		if is_instance_valid(_ring_key) and get_viewport().gui_get_focus_owner() == null:
-			_ring_key.grab_focus()
+	if event.is_action_pressed("ui_left"):
+		_navigate_or_swallow("left")
+	elif event.is_action_pressed("ui_right"):
+		_navigate_or_swallow("right")
+	elif event.is_action_pressed("ui_up"):
+		_navigate_or_swallow("up")
+	elif event.is_action_pressed("ui_down"):
+		_navigate_or_swallow("down")
+
+
+# Runs _navigate_from_ring for the given direction ("left", "right", "up" or
+# "down") and consumes the event when it acted. Consuming prevents the global
+# input manager from grabbing an unrelated control when the pad has no focus.
+func _navigate_or_swallow(direction: String) -> void:
+	if _navigate_from_ring(direction):
+		get_viewport().set_input_as_handled()
+
+
+# Moves the controller focus from the remembered pad key in the requested
+# direction when nothing on the pad currently holds focus: the ring was hidden
+# by touch, mouse or keyboard typing and the arrow press both reveals it and
+# moves it. Returns true when the event was acted upon. Godot's built-in
+# navigation would otherwise need the key to already be focused, which would
+# silently eat the first arrow press after any touch or typing.
+func _navigate_from_ring(direction: String) -> bool:
+	if not is_instance_valid(_ring_key) or get_viewport().gui_get_focus_owner() != null:
+		return false
+	var next: NodePath
+	match direction:
+		"left":
+			next = _ring_key.focus_neighbor_left
+		"right":
+			next = _ring_key.focus_neighbor_right
+		"up":
+			next = _ring_key.focus_neighbor_top
+		"down":
+			next = _ring_key.focus_neighbor_bottom
+	if next.is_empty():
+		return false
+	_ring_key.grab_focus()
+	var target := _ring_key.get_node_or_null(next) as Control
+	if target == null or not target.is_visible_in_tree():
+		return true
+	target.grab_focus()
+	# Re-assert after the current event finishes: the global input manager,
+	# which sees the same event earlier, queues its own deferred grab_focus
+	# when nothing is focused. Queued first, it would otherwise win. Ours is
+	# queued now, so it runs last and the ring lands where the user expects.
+	target.grab_focus.call_deferred()
+	return true
 
 
 # Removes the focus ring, remembering which pad key held it.

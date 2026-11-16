@@ -311,15 +311,19 @@ func _on_boot_video_player_finished() -> void:
 func _on_sleep_watch_timeout() -> void:
 	var wall_ms := Time.get_unix_time_from_system() * 1000.0
 	var ticks_ms := Time.get_ticks_msec()
-	var drift_ms := (wall_ms - _last_wall_ms) - (ticks_ms - _last_ticks_ms)
+	var wall_delta_ms := wall_ms - _last_wall_ms
+	var ticks_delta_ms := ticks_ms - _last_ticks_ms
+	var drift_ms := wall_delta_ms - ticks_delta_ms
 	_last_wall_ms = wall_ms
 	_last_ticks_ms = ticks_ms
-	# The wall clock gained time the monotonic clock did not: the system
-	# was suspended and has just resumed.
-	if drift_ms > 5000.0:
-		print("[SLEEPWATCH] clock drift detected: ", drift_ms, "ms")
+	# Two ways a suspend/resume shows up, depending on how the hypervisor
+	# restores the guest clocks: either the wall clock gained time the
+	# monotonic clock did not (drift), or the monotonic clock itself jumped
+	# far past the timer's 250 ms period while both clocks stayed aligned.
+	if drift_ms > 5000.0 or ticks_delta_ms > 10000.0:
+		logger.info("SLEEPWATCH wake: wall_delta=%d ticks_delta=%d drift=%d" % [wall_delta_ms, ticks_delta_ms, drift_ms])
 		if not menu_state_machine.has_state(pin_lock_state) and PinLock.is_enabled():
-			print("[SLEEPWATCH] pushing lock state")
+			logger.info("SLEEPWATCH pushing lock state")
 			call_deferred("push_state", pin_lock_state)
 
 

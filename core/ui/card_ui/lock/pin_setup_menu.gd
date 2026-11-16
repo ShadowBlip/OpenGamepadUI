@@ -45,7 +45,6 @@ var logger := Log.get_logger("PinSetupMenu", Log.LEVEL.INFO)
 
 
 func _ready() -> void:
-	print("[SETUPDBG] _ready begin, mode=", mode, " has_pin=", PinLock.has_pin())
 	pin_field.text_changed.connect(_on_pin_text_changed)
 	cancel_button.pressed.connect(_close)
 	# Decide the first stage: existing PINs must be verified before anything
@@ -69,12 +68,10 @@ func _ready() -> void:
 	_context.submitted.connect(_on_submitted)
 	keyboard_instance.set_context(_context)
 	logger.info("Setup dialog opened")
-	print("[SETUPDBG] _ready end, stage=", _stage)
 	osk.open()
 
 
 func _exit_tree() -> void:
-	print("[SETUPDBG] _exit_tree")
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
 
@@ -82,7 +79,6 @@ func _exit_tree() -> void:
 func _close() -> void:
 	if _done:
 		return
-	print("[SETUPDBG] _close called")
 	logger.info("Setup dialog cancelled")
 	queue_free()
 
@@ -107,15 +103,12 @@ func _advance() -> void:
 	if _stage == 0:
 		# Verify the existing code before allowing any change.
 		if not PinLock.verify(pin_field.text):
-			print("[SETUPDBG] current pin wrong")
 			await _show_error("That PIN is not correct")
 			return
-		print("[SETUPDBG] current pin verified")
 		pin_field.text = ""
 		if mode == MODE_REMOVE:
 			_done = true
 			PinLock.clear_pin()
-			print("[SETUPDBG] pin cleared")
 			title_label.text = "PIN removed"
 			msg_label.text = ""
 			logger.info("PIN removed, lock disabled")
@@ -131,29 +124,22 @@ func _advance() -> void:
 		_stage = 2
 		pin_field.text = ""
 		title_label.text = "Enter the PIN again"
-		print("[SETUPDBG] stage1 done, first len=", _first_pin.length())
 		return
 
-	print("[SETUPDBG] confirm stage, field=", pin_field.text, " first=", _first_pin)
 	if pin_field.text == _first_pin:
 		_done = true
-		print("[SETUPDBG] match, calling set_pin")
 		PinLock.set_pin(_first_pin, PinLock.generate_salt())
-		print("[SETUPDBG] set_pin returned, calling set_enabled")
 		PinLock.set_enabled(true)
-		print("[SETUPDBG] set_enabled returned")
 		title_label.text = "PIN saved!"
 		msg_label.text = ""
 		logger.info("New PIN configured, lock enabled")
 		if keyboard_instance.context == _context:
 			keyboard_instance.set_context(null)
 		await get_tree().create_timer(1.0).timeout
-		print("[SETUPDBG] timer done, queue_free")
 		queue_free()
 		return
 
 	# Mismatch: shake the keypad and start over.
-	print("[SETUPDBG] mismatch, resetting")
 	await _show_error("The PINs did not match. Start again.")
 	_stage = 1
 	_first_pin = ""
@@ -187,23 +173,38 @@ func _input(event: InputEvent) -> void:
 	# B / Escape / the on-screen Cancel button dismiss the dialog. The event
 	# is swallowed so the settings menu behind does not also go back.
 	if _is_back(event):
-		print("[SETUPDBG] back event: ", event)
 		get_viewport().set_input_as_handled()
 		_close()
 		return
 
 	# Same focus-ring behaviour as the lock menu: arrows and the dpad keep
 	# (or restore) the ring, typing and touching hide it while remembering
-	# where the last used key was.
+	# where the last used key was. The dpad arrives as ui_* InputEventAction
+	# events through InputPlumber while a physical keyboard sends InputEventKey.
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_event := event as InputEventKey
-		if key_event.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
-			if get_viewport().gui_get_focus_owner() == null and is_instance_valid(_ring_key):
-				_ring_key.grab_focus()
-			return
+		match key_event.keycode:
+			KEY_LEFT:
+				_navigate_or_swallow("left")
+				return
+			KEY_RIGHT:
+				_navigate_or_swallow("right")
+				return
+			KEY_UP:
+				_navigate_or_swallow("up")
+				return
+			KEY_DOWN:
+				_navigate_or_swallow("down")
+				return
 		var typed := _pad_button_for_text(String.chr(key_event.unicode))
 		if typed != null:
+			# Remember the typed digit as the ring position and drop focus
+			# without letting _hide_focus_ring overwrite it with the key that
+			# merely still held focus from before.
 			_ring_key = typed
+			var focused_typed := get_viewport().gui_get_focus_owner()
+			if focused_typed and osk.is_ancestor_of(focused_typed):
+				focused_typed.release_focus()
 		else:
 			var focused_key := get_viewport().gui_get_focus_owner()
 			if focused_key and osk.is_ancestor_of(focused_key):
@@ -215,9 +216,52 @@ func _input(event: InputEvent) -> void:
 		_hide_focus_ring()
 		return
 
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		if is_instance_valid(_ring_key) and get_viewport().gui_get_focus_owner() == null:
-			_ring_key.grab_focus()
+	if event.is_action_pressed("ui_left"):
+		_navigate_or_swallow("left")
+	elif event.is_action_pressed("ui_right"):
+		_navigate_or_swallow("right")
+	elif event.is_action_pressed("ui_up"):
+		_navigate_or_swallow("up")
+	elif event.is_action_pressed("ui_down"):
+		_navigate_or_swallow("down")
+
+
+# Runs _navigate_from_ring for the given direction and consumes the event when
+# it acted, so the global input manager cannot grab an unrelated control.
+func _navigate_or_swallow(direction: String) -> void:
+	if _navigate_from_ring(direction):
+		get_viewport().set_input_as_handled()
+
+
+# Moves the controller focus from the remembered pad key in the requested
+# direction when nothing on the pad currently holds focus; the ring was hidden
+# by touch, mouse or keyboard typing and the arrow press both reveals and
+# moves it. Mirrors the helper in the lock menu.
+func _navigate_from_ring(direction: String) -> bool:
+	if not is_instance_valid(_ring_key) or get_viewport().gui_get_focus_owner() != null:
+		return false
+	var next: NodePath
+	match direction:
+		"left":
+			next = _ring_key.focus_neighbor_left
+		"right":
+			next = _ring_key.focus_neighbor_right
+		"up":
+			next = _ring_key.focus_neighbor_top
+		"down":
+			next = _ring_key.focus_neighbor_bottom
+	if next.is_empty():
+		return false
+	_ring_key.grab_focus()
+	var target := _ring_key.get_node_or_null(next) as Control
+	if target == null or not target.is_visible_in_tree():
+		return true
+	target.grab_focus()
+	# Deferred re-assert so our grab lands after the global input manager's
+	# deferred _find_focus grab, which it queues when nothing is focused.
+	# Mirrors the helper in the lock menu.
+	target.grab_focus.call_deferred()
+	return true
 
 
 # Removes the focus ring, remembering which pad key held it.

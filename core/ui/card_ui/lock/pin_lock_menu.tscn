@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3 uid="uid://c4pinlockmen1"]
+[gd_scene load_steps=9 format=3 uid="uid://c4pinlockmen1"]
 
 [ext_resource type="Script" uid="uid://cq6w1t5rm9z2f" path="res://core/ui/card_ui/lock/pin_lock_menu.gd" id="1_pin01"]
 [ext_resource type="PackedScene" uid="uid://vf4sij64f82b" path="res://core/ui/common/osk/on_screen_keyboard.tscn" id="2_pin02"]
@@ -7,6 +7,13 @@
 [ext_resource type="Resource" uid="uid://bcr6c0281lb5b" path="res://assets/state/state_machines/menu_state_machine.tres" id="5_pin05"]
 [ext_resource type="Resource" uid="uid://d2pinlockst4" path="res://assets/state/states/pin_lock.tres" id="6_pin06"]
 [ext_resource type="Script" path="res://core/ui/card_ui/lock/mouse_pointer.gd" id="7_pin07"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_black"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0, 0, 0, 1)
 
 [node name="PinLockMenu" type="Control"]
 layout_mode = 3
@@ -19,13 +26,13 @@ script = ExtResource("1_pin01")
 state = ExtResource("6_pin06")
 
 [node name="Background" type="Panel" parent="."]
-self_modulate = Color(0, 0, 0, 0.95)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_black")
 
 [node name="MarginContainer" type="MarginContainer" parent="."]
 layout_mode = 1
