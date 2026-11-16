@@ -128,6 +128,9 @@ func _on_wrong_pin() -> void:
 func _input(event: InputEvent) -> void:
 	if is_visible_in_tree() and (event is InputEventScreenTouch or event is InputEventMouseButton):
 		logger.info("LOCK-DBG arrived: %s" % str(event))
+	if is_visible_in_tree() and event is InputEventAction:
+		var a := event as InputEventAction
+		logger.info("LOCK-DBG action: %s pressed=%s" % [a.action, a.pressed])
 
 
 func _unhandled_input(event: InputEvent) -> void:
