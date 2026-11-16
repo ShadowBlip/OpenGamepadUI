@@ -19,6 +19,11 @@ var home_state := preload("res://assets/state/states/home.tres") as State
 var in_game_state := preload("res://assets/state/states/in_game.tres") as State
 var osk_state := preload("res://assets/state/states/osk.tres") as State
 var pin_lock_state := preload("res://assets/state/states/pin_lock.tres") as State
+
+# Wall/monotonic clock pair sampled at boot and by the watchdog; the
+# drift between them detects suspend/resume (see _on_sleep_watch_timeout).
+var _last_wall_ms := 0.0
+var _last_ticks_ms := 0.0
 var power_state := preload("res://assets/state/states/power_menu.tres") as State
 
 var PID: int = OS.get_process_id()
@@ -290,8 +295,32 @@ func _on_boot_video_player_finished() -> void:
 	if PinLock.is_enabled():
 		menu_state_machine.push_state(pin_lock_state)
 
+	# Watch for suspend/resume so the device re-locks when it wakes.
+	_last_wall_ms = Time.get_unix_time_from_system() * 1000.0
+	_last_ticks_ms = Time.get_ticks_msec()
+	var sleep_watch := Timer.new()
+	sleep_watch.name = "SleepWatch"
+	sleep_watch.wait_time = 1.0
+	sleep_watch.timeout.connect(_on_sleep_watch_timeout)
+	add_child(sleep_watch)
+	sleep_watch.start()
+
 
 ## Called when any unhandled input reaches the main node
+# Re-locks the device after it resumes from suspend.
+func _on_sleep_watch_timeout() -> void:
+	var wall_ms := Time.get_unix_time_from_system() * 1000.0
+	var ticks_ms := Time.get_ticks_msec()
+	var drift_ms := (wall_ms - _last_wall_ms) - (ticks_ms - _last_ticks_ms)
+	_last_wall_ms = wall_ms
+	_last_ticks_ms = ticks_ms
+	# The wall clock gained time the monotonic clock did not: the system
+	# was suspended and has just resumed.
+	if drift_ms > 10000.0 and not menu_state_machine.has_state(pin_lock_state):
+		if PinLock.is_enabled():
+			menu_state_machine.push_state(pin_lock_state)
+
+
 func _input(event: InputEvent) -> void:
 	if not event.is_action("ogui_power"):
 		return
