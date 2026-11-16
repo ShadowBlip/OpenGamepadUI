@@ -59,6 +59,7 @@ func _on_exited() -> void:
 
 # Automatically submit once all 6 digits have been entered.
 func _on_pin_text_changed(new_text: String) -> void:
+	error_label.text = ""
 	if new_text.length() >= 6:
 		_try_submit()
 
@@ -69,6 +70,11 @@ func _on_submitted() -> void:
 
 func _try_submit() -> void:
 	if _cooldown:
+		return
+	# Submitting early (fewer than 6 digits) only shows an error: the field is
+	# kept so the user can finish entering.
+	if pin_field.text.length() < 6:
+		error_label.text = "PIN must be 6 digits"
 		return
 	if PinLock.verify(pin_field.text):
 		_unlock()
