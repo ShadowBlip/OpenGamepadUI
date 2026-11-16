@@ -63,7 +63,10 @@ func _on_exited() -> void:
 
 # Automatically submit once all 6 digits have been entered.
 func _on_pin_text_changed(new_text: String) -> void:
-	error_label.text = ""
+	# Don't wipe the "Incorrect PIN" message while the wrong-PIN clear of the
+	# field re-triggers this signal during the cooldown.
+	if not _cooldown:
+		error_label.text = ""
 	if new_text.length() >= 6:
 		_try_submit()
 
