@@ -63,7 +63,6 @@ func _on_exited() -> void:
 
 # Automatically submit once all 6 digits have been entered.
 func _on_pin_text_changed(new_text: String) -> void:
-	logger.info("LOCK-DBG text changed: len=%d" % new_text.length())
 	error_label.text = ""
 	if new_text.length() >= 6:
 		_try_submit()
@@ -115,27 +114,13 @@ func _on_wrong_pin() -> void:
 	await get_tree().create_timer(1.5).timeout
 	_cooldown = false
 	error_label.text = ""
-	logger.info(
-		"Cooldown done: visible=%s context_intact=%s" % [
-			is_visible_in_tree(), keyboard_instance.context == _context
-		]
-	)
+	logger.info("Cooldown done, input re-enabled")
 	if is_visible_in_tree() and keyboard_instance.context != _context:
 		keyboard_instance.set_context(_context)
 		osk.open()
 
 
-func _input(event: InputEvent) -> void:
-	if is_visible_in_tree() and (event is InputEventScreenTouch or event is InputEventMouseButton):
-		logger.info("LOCK-DBG arrived: %s" % str(event))
-	if is_visible_in_tree() and event is InputEventAction:
-		var a := event as InputEventAction
-		logger.info("LOCK-DBG action: %s pressed=%s" % [a.action, a.pressed])
-
-
 func _unhandled_input(event: InputEvent) -> void:
-	if is_visible_in_tree() and (event is InputEventScreenTouch or event is InputEventMouseButton):
-		logger.info("LOCK-DBG unhandled: %s" % str(event))
 	if not is_visible_in_tree():
 		return
 
