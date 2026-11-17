@@ -21,6 +21,7 @@ const MODE_REMOVE := 1
 var mode := MODE_CHANGE
 
 var keyboard_instance := load("res://core/global/keyboard_instance.tres") as KeyboardInstance
+var input_plumber := load("res://core/systems/input/input_plumber.tres") as InputPlumberInstance
 
 # The keyboard context routing numpad input into the PIN field.
 var _context: KeyboardContext
@@ -172,6 +173,18 @@ func _input(event: InputEvent) -> void:
 	if _done:
 		return
 
+	# This dialog is added at the scene root, above the input manager, so it
+	# receives every raw SDL gamepad event too. While InputPlumber is running
+	# each press arrives a second time as the injected ui_* action it sends,
+	# and acting on both copies moves the focus ring two cells per press.
+	# Ignore the raw ones (they carry no dbus_path meta, unlike InputPlumber's
+	# events) and pass them along untouched so the input manager swallows
+	# them. Without InputPlumber the raw events are all there is, so they
+	# still work. Same rule as InputManager._input.
+	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not event.has_meta("dbus_path"):
+		if input_plumber.is_running():
+			return
+
 	# B / Escape / the on-screen Cancel button dismiss the dialog. The event
 	# is swallowed so the settings menu behind does not also go back.
 	if _is_back(event):
@@ -308,7 +321,8 @@ func _is_back(event: InputEvent) -> bool:
 	if event is InputEventJoypadButton and event.pressed:
 		return event.button_index == JOY_BUTTON_B
 	if event is InputEventAction and event.pressed:
-		return event.action == "ui_cancel"
+		# InputPlumber injects the B button as ogui_east (not ui_cancel).
+		return event.action == "ui_cancel" or event.action == "ogui_east"
 	return false
 
 
