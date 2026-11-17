@@ -1,10 +1,9 @@
-[gd_scene load_steps=6 format=3 uid="uid://bpinssetupsc7"]
+[gd_scene load_steps=5 format=3 uid="uid://bpinssetupsc7"]
 
 [ext_resource type="Script" path="res://core/ui/card_ui/lock/pin_setup_menu.gd" id="1_ps01"]
 [ext_resource type="PackedScene" uid="uid://vf4sij64f82b" path="res://core/ui/common/osk/on_screen_keyboard.tscn" id="2_ps02"]
 [ext_resource type="Resource" uid="uid://c1numpad7l3y" path="res://assets/keyboard/layouts/pin_numpad_layout.tres" id="3_ps03"]
 [ext_resource type="PackedScene" uid="uid://c71ayw7pcw6u6" path="res://core/ui/components/card_button.tscn" id="4_ps04"]
-[ext_resource type="Script" path="res://core/ui/card_ui/lock/mouse_pointer.gd" id="5_ps05"]
 
 [node name="PinSetupMenu" type="Control"]
 layout_mode = 3
@@ -94,13 +93,3 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "Cancel  (B)"
 
-[node name="MousePointer" type="Control" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-z_index = 200
-script = ExtResource("5_ps05")
