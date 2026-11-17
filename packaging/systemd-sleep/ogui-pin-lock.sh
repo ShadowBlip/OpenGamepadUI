@@ -23,3 +23,25 @@ dir=/run/opengamepadui
 mkdir -p "$dir" && chmod 777 "$dir"
 echo "$1 $2 $(date +%s%N)" > "$dir/sleep-transition"
 chmod 666 "$dir/sleep-transition"
+
+# Optional dev-VM convenience: real S3 inside QEMU cannot be woken from the
+# host (incus resume is ignored; there is no virtual power button), so arm a
+# one-shot RTC alarm and the guest returns by itself - to the lock screen,
+# since the PrepareForSleep guard drew the PIN before sleeping.
+# On real hardware the config file is absent (or 0) and this is a no-op:
+# the power button wakes the device as always.
+#   /etc/opengamepadui/pin-lock.conf:  dev_auto_wake_seconds=300
+auto_wake_seconds=0
+[ -r /etc/opengamepadui/pin-lock.conf ] && . /etc/opengamepadui/pin-lock.conf
+if [ "$1" = "pre" ] && [ "${dev_auto_wake_seconds:-0}" -gt 0 ] 2>/dev/null; then
+  a=/sys/class/rtc/rtc0/wakealarm
+  w=$(cat "$a" 2>/dev/null)
+  if [ -z "$w" ] || [ "$w" = "0" ]; then    # no alarm pending (kernel reads "")
+    echo "+$dev_auto_wake_seconds" > "$a" 2>/dev/null
+    echo "ogui-pin-lock: RTC auto-wake armed +${dev_auto_wake_seconds}s (wakealarm=$(cat "$a" 2>/dev/null))"
+  else
+    # An explicit alarm is already pending (e.g. the toolkit's s3 mode
+    # armed +N before suspending) - never override it.
+    echo "ogui-pin-lock: wake alarm already pending (wakealarm=$w), leaving it"
+  fi
+fi
