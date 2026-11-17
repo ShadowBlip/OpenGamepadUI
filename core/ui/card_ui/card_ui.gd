@@ -304,6 +304,7 @@ func _on_boot_video_player_finished() -> void:
 	# Show the PIN lock over the current menu if it is enabled.
 	if PinLock.is_enabled():
 		menu_state_machine.push_state(pin_lock_state)
+	PinLock.sync_sleep_guard()
 
 	# Watch for suspend/resume so the device re-locks when it wakes.
 	_last_wall_ms = Time.get_unix_time_from_system() * 1000.0

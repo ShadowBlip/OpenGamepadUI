@@ -109,6 +109,7 @@ func _advance() -> void:
 		if mode == MODE_REMOVE:
 			_done = true
 			PinLock.clear_pin()
+			PinLock.sync_sleep_guard()
 			title_label.text = "PIN removed"
 			msg_label.text = ""
 			logger.info("PIN removed, lock disabled")
@@ -130,6 +131,7 @@ func _advance() -> void:
 		_done = true
 		PinLock.set_pin(_first_pin, PinLock.generate_salt())
 		PinLock.set_enabled(true)
+		PinLock.sync_sleep_guard()
 		title_label.text = "PIN saved!"
 		msg_label.text = ""
 		logger.info("New PIN configured, lock enabled")

@@ -10,6 +10,31 @@ class_name PinLock
 ## The settings section used to store the lock configuration.
 const SECTION := "security.pin_lock"
 
+## Sleep-guard helper (see the script header): holds logind's sleep delay
+## inhibitor so the PIN screen is drawn BEFORE the machine suspends.
+const SLEEP_GUARD_REPO := "res://packaging/systemd/ogui-prepare-for-sleep.sh"
+const SLEEP_GUARD_INSTALLED := "/usr/lib/opengamepadui/ogui-prepare-for-sleep.sh"
+
+
+## Arms or disarms the logind sleep guard to match the lock's enabled state.
+## Call at startup and after every enable/disable of the lock.
+static func sync_sleep_guard() -> void:
+	if is_enabled():
+		_launch_sleep_guard()
+	else:
+		OS.execute("pkill", ["-f", "ogui-prepare-for-sleep.sh"])
+
+
+static func _launch_sleep_guard() -> void:
+	var script := ProjectSettings.globalize_path(SLEEP_GUARD_REPO)
+	if not FileAccess.file_exists(script):
+		script = SLEEP_GUARD_INSTALLED
+	if not FileAccess.file_exists(script):
+		return
+	# Detached (setsid): survives this process; the helper enforces single
+	# instance (flock) and disarms itself if OpenGamepadUI goes away.
+	OS.execute("sh", ["-c", "setsid nohup '%s' >/dev/null 2>&1 < /dev/null &" % script])
+
 
 ## Returns whether the PIN lock is enabled.
 static func is_enabled() -> bool:
