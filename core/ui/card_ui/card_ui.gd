@@ -31,7 +31,9 @@ var _last_ticks_ms := 0.0
 # that the device slept; the clock-drift check below stays as a fallback
 # for when the hook is not installed.
 const SLEEP_TRANSITION_PATH := "/run/opengamepadui/sleep-transition"
-var _sleep_token := ""
+# Last sampled token ("absent" while the file does not exist yet); "" until
+# the very first sample, which only records the state it starts in.
+var _sleep_sample := ""
 var power_state := preload("res://assets/state/states/power_menu.tres") as State
 
 var PID: int = OS.get_process_id()
@@ -322,19 +324,26 @@ func _on_sleep_watch_timeout() -> void:
 	# Deterministic capture first: the sleep hook rewrites its transition
 	# token on every suspend (pre) and wake (post). Reacting to the pre
 	# event even raises the lock shortly before an externally-triggered
-	# sleep takes the screen away.
+	# sleep takes the screen away. A token appearing where none was before
+	# counts too, so the FIRST sleep after boot is captured even when the
+	# hook (or an injected write) created the file after OGUI started.
+	var sample := "absent"
 	if FileAccess.file_exists(SLEEP_TRANSITION_PATH):
 		var hook_file := FileAccess.open(SLEEP_TRANSITION_PATH, FileAccess.READ)
 		if hook_file != null:
 			var token := hook_file.get_as_text().strip_edges()
-			if _sleep_token == "":
-				# First sighting: record without locking (the token predates
-				# this process; a real transition rewrites it).
-				_sleep_token = token
-			elif token != _sleep_token:
-				_sleep_token = token
-				logger.info("SLEEPWATCH sleep-hook transition: " + token)
-				slept = true
+			if token != "":
+				sample = token
+			elif _sleep_sample != "absent":
+				# File truncated but still empty: mid-write race, keep the
+				# previous sample and re-check on the next poll.
+				sample = _sleep_sample
+	if _sleep_sample == "":
+		_sleep_sample = sample
+	elif sample != _sleep_sample and sample != "absent":
+		_sleep_sample = sample
+		logger.info("SLEEPWATCH sleep-hook transition: " + sample)
+		slept = true
 
 	var wall_ms := Time.get_unix_time_from_system() * 1000.0
 	var ticks_ms := Time.get_ticks_msec()
