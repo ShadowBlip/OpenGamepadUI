@@ -24,6 +24,14 @@ var pin_lock_state := preload("res://assets/state/states/pin_lock.tres") as Stat
 # drift between them detects suspend/resume (see _on_sleep_watch_timeout).
 var _last_wall_ms := 0.0
 var _last_ticks_ms := 0.0
+# Change-token maintained by the systemd sleep hook
+# (packaging/systemd-sleep/ogui-pin-lock.sh). A systemd sleep hook runs on
+# every real suspend and resume - power button, lid close, hibernate or an
+# external systemctl suspend - so the token is the deterministic signal
+# that the device slept; the clock-drift check below stays as a fallback
+# for when the hook is not installed.
+const SLEEP_TRANSITION_PATH := "/run/opengamepadui/sleep-transition"
+var _sleep_token := ""
 var power_state := preload("res://assets/state/states/power_menu.tres") as State
 
 var PID: int = OS.get_process_id()
@@ -309,6 +317,25 @@ func _on_boot_video_player_finished() -> void:
 ## Called when any unhandled input reaches the main node
 # Re-locks the device after it resumes from suspend.
 func _on_sleep_watch_timeout() -> void:
+	var slept := false
+
+	# Deterministic capture first: the sleep hook rewrites its transition
+	# token on every suspend (pre) and wake (post). Reacting to the pre
+	# event even raises the lock shortly before an externally-triggered
+	# sleep takes the screen away.
+	if FileAccess.file_exists(SLEEP_TRANSITION_PATH):
+		var hook_file := FileAccess.open(SLEEP_TRANSITION_PATH, FileAccess.READ)
+		if hook_file != null:
+			var token := hook_file.get_as_text().strip_edges()
+			if _sleep_token == "":
+				# First sighting: record without locking (the token predates
+				# this process; a real transition rewrites it).
+				_sleep_token = token
+			elif token != _sleep_token:
+				_sleep_token = token
+				logger.info("SLEEPWATCH sleep-hook transition: " + token)
+				slept = true
+
 	var wall_ms := Time.get_unix_time_from_system() * 1000.0
 	var ticks_ms := Time.get_ticks_msec()
 	var wall_delta_ms := wall_ms - _last_wall_ms
@@ -316,15 +343,18 @@ func _on_sleep_watch_timeout() -> void:
 	var drift_ms := wall_delta_ms - ticks_delta_ms
 	_last_wall_ms = wall_ms
 	_last_ticks_ms = ticks_ms
-	# Two ways a suspend/resume shows up, depending on how the hypervisor
-	# restores the guest clocks: either the wall clock gained time the
-	# monotonic clock did not (drift), or the monotonic clock itself jumped
-	# far past the timer's 250 ms period while both clocks stayed aligned.
+	# Fallback for systems without the sleep hook: two ways a suspend/resume
+	# shows up, depending on how the hypervisor restores the guest clocks -
+	# either the wall clock gained time the monotonic clock did not (drift),
+	# or the monotonic clock itself jumped far past the timer's 250 ms period
+	# while both clocks stayed aligned.
 	if drift_ms > 5000.0 or ticks_delta_ms > 10000.0:
 		logger.info("SLEEPWATCH wake: wall_delta=%d ticks_delta=%d drift=%d" % [wall_delta_ms, ticks_delta_ms, drift_ms])
-		if not menu_state_machine.has_state(pin_lock_state) and PinLock.is_enabled():
-			logger.info("SLEEPWATCH pushing lock state")
-			call_deferred("push_state", pin_lock_state)
+		slept = true
+
+	if slept and not menu_state_machine.has_state(pin_lock_state) and PinLock.is_enabled():
+		logger.info("SLEEPWATCH pushing lock state")
+		call_deferred("push_state", pin_lock_state)
 
 
 func push_state(state: State) -> void:
