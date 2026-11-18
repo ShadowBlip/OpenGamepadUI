@@ -28,13 +28,11 @@ func _gui_input(event: InputEvent) -> void:
 	if not has_focus():
 		return
 	
-	# A double click means "I want to type", matching the gamepad flow of
-	# focusing with X then opening the keyboard with A. A single click never
-	# opens the keyboard, even if the bar still holds focus from before.
+	# The bar is already focused, so a click means "I want to type", matching
+	# the gamepad flow of focusing with X then opening the keyboard with A.
 	# The event is not consumed, so the caret still moves to the click.
 	if event is InputEventMouseButton \
 			and event.pressed \
-			and event.double_click \
 			and event.button_index == MOUSE_BUTTON_LEFT:
 		_open_keyboard()
 		return
