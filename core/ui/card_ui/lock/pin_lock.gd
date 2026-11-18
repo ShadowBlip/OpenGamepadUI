@@ -12,6 +12,13 @@ const SECTION := "security.pin_lock"
 
 ## Controller button actions typed as PIN digits in privacy mode: dpad for
 ## 1-4, triggers and shoulders for 5-8, face buttons for 9 and 0.
+##
+## The face button entries look crossed because Xbox-style pads follow the
+## kernel's letter aliases: input-event-codes.h defines BTN_X as BTN_NORTH
+## and BTN_Y as BTN_WEST, so xpad, the Deck, and Sunshine's Xbox emulation
+## all report a press of Y as BTN_WEST and of X as BTN_NORTH. The input
+## icons follow the same aliases (joypad/y is the north texture), so the
+## keypad's glyph badges stay truthful with these bindings.
 const PRIVACY_BUTTON_DIGITS := {
 	"ui_up": "1",
 	"ui_left": "2",
@@ -21,8 +28,8 @@ const PRIVACY_BUTTON_DIGITS := {
 	"ogui_right_trigger": "6",
 	"ogui_tab_left": "7",
 	"ogui_tab_right": "8",
-	"ogui_north": "9",
-	"ogui_west": "0",
+	"ogui_west": "9",
+	"ogui_north": "0",
 }
 
 ## Action whose button acts as backspace in privacy mode.

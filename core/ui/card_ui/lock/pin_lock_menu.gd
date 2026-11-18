@@ -65,8 +65,8 @@ func _on_entered() -> void:
 	var privacy := PinLock.privacy_mode()
 	# In privacy mode every controller press belongs to the PIN mapping, so
 	# the keyboard's global Y-as-backspace shortcut must stay out of the
-	# field: without this a Y press types its digit and the north release
-	# behind it deletes that digit again.
+	# field: without this the press that types 0 (reported as north by
+	# Xbox-style pads) would delete its own digit on release.
 	osk.y_backspace_enabled = not privacy
 	osk.set_joypad_glyphs_visible(privacy)
 	osk.set_focus_highlight_visible(not privacy)
