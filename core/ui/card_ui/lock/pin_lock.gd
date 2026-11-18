@@ -10,6 +10,24 @@ class_name PinLock
 ## The settings section used to store the lock configuration.
 const SECTION := "security.pin_lock"
 
+## Controller button actions typed as PIN digits in privacy mode: dpad for
+## 1-4, triggers and shoulders for 5-8, face buttons for 9 and 0.
+const PRIVACY_BUTTON_DIGITS := {
+	"ui_up": "1",
+	"ui_left": "2",
+	"ui_down": "3",
+	"ui_right": "4",
+	"ogui_left_trigger": "5",
+	"ogui_right_trigger": "6",
+	"ogui_tab_left": "7",
+	"ogui_tab_right": "8",
+	"ogui_north": "9",
+	"ogui_west": "0",
+}
+
+## Action whose button acts as backspace in privacy mode.
+const PRIVACY_BACK_ACTION := "ogui_east"
+
 ## Sleep-guard helper (see the script header): holds logind's sleep delay
 ## inhibitor so the PIN screen is drawn BEFORE the machine suspends.
 const SLEEP_GUARD_REPO := "res://packaging/systemd/ogui-prepare-for-sleep.sh"
@@ -40,6 +58,45 @@ static func _launch_sleep_guard() -> void:
 static func is_enabled() -> bool:
 	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
 	return settings.get_value(SECTION, "enabled", false)
+
+
+## Returns whether controller PIN entry (privacy mode) is enabled.
+static func privacy_mode() -> bool:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	return settings.get_value(SECTION, "privacy_mode", true)
+
+
+## Enables or disables controller PIN entry (privacy mode).
+static func set_privacy_mode(enabled: bool) -> void:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	settings.set_value(SECTION, "privacy_mode", enabled)
+
+
+## Returns the privacy-mode key a controller event stands for: a digit,
+## "back" for backspace, or "" when the event is not a mapped button. Both
+## press and release match so menus can consume the whole pair and keep the
+## keypad's own gamepad shortcuts from firing as well.
+##
+## InputPlumber delivers every press twice (the raw SDL event and an injected
+## action carrying a dbus_path meta, like the PIN menus' own guards): the
+## injected action always counts, the raw event only while InputPlumber is
+## not running. Keyboard events and the engine's automatic action copies
+## never match, so typing stays a separate path.
+static func privacy_key_for(event: InputEvent) -> String:
+	if event.has_meta("dbus_path"):
+		pass
+	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		var input_plumber := load("res://core/systems/input/input_plumber.tres") as InputPlumberInstance
+		if input_plumber.is_running():
+			return ""
+	else:
+		return ""
+	if event.is_action(PRIVACY_BACK_ACTION):
+		return "back"
+	for action in PRIVACY_BUTTON_DIGITS:
+		if event.is_action(action):
+			return PRIVACY_BUTTON_DIGITS[action]
+	return ""
 
 
 ## Returns whether a PIN code has been configured.

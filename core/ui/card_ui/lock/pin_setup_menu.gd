@@ -69,6 +69,14 @@ func _ready() -> void:
 	_context.submitted.connect(_on_submitted)
 	keyboard_instance.set_context(_context)
 	logger.info("Setup dialog opened")
+	# Privacy mode visuals, same as the lock menu: button glyphs on the keys,
+	# no focus highlight while typing. B types backspace instead of closing,
+	# so the on-screen Cancel button no longer advertises it.
+	var privacy := PinLock.privacy_mode()
+	osk.set_joypad_glyphs_visible(privacy)
+	osk.set_focus_highlight_visible(not privacy)
+	if privacy:
+		cancel_button.text = "Cancel"
 	osk.open()
 
 
@@ -173,6 +181,20 @@ func _input(event: InputEvent) -> void:
 	if _done:
 		return
 
+	# Privacy mode gives B to backspace, so Start cancels the dialog instead.
+	# Start is not routed by InputPlumber, so this raw press is checked before
+	# the dedupe guard below; closing is a one-shot action, double delivery
+	# cannot hurt.
+	if (
+		PinLock.privacy_mode()
+		and event is InputEventJoypadButton
+		and event.pressed
+		and event.button_index == JOY_BUTTON_START
+	):
+		get_viewport().set_input_as_handled()
+		_close()
+		return
+
 	# This dialog is added at the scene root, above the input manager, so it
 	# receives every raw SDL gamepad event too. While InputPlumber is running
 	# each press arrives a second time as the injected ui_* action it sends,
@@ -184,6 +206,12 @@ func _input(event: InputEvent) -> void:
 	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not event.has_meta("dbus_path"):
 		if input_plumber.is_running():
 			return
+
+	# Privacy mode takes over all controller input before the back check:
+	# mapped buttons type (B deletes), so only Escape and the Cancel button
+	# can dismiss the dialog now.
+	if PinLock.privacy_mode() and _privacy_input(event):
+		return
 
 	# B / Escape / the on-screen Cancel button dismiss the dialog. The event
 	# is swallowed so the settings menu behind does not also go back.
@@ -313,6 +341,51 @@ func _pad_button_for_text(char: String) -> Button:
 		if (button as Button).text == char:
 			return button as Button
 	return null
+
+
+# Privacy mode controller input, mirroring the lock menu: mapped buttons type
+# (backspace deletes), Enter acts as the on-screen submit, and A or any
+# navigation event is eaten so the focus ring cannot move or highlight.
+# Returns true when the event was consumed.
+func _privacy_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			get_viewport().set_input_as_handled()
+			if not _busy:
+				_on_submitted()
+			return true
+		# Other keys keep using the normal typing paths.
+		return false
+	var privacy_key := PinLock.privacy_key_for(event)
+	if privacy_key != "":
+		get_viewport().set_input_as_handled()
+		if event.pressed:
+			_privacy_type(privacy_key)
+		return true
+	if (
+		event.is_action_pressed("ui_accept")
+		or event.is_action_pressed("ogui_south")
+		or event.is_action_pressed("ui_left")
+		or event.is_action_pressed("ui_right")
+		or event.is_action_pressed("ui_up")
+		or event.is_action_pressed("ui_down")
+	):
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+# Types a mapped button's digit, or deletes with the back button, mirroring
+# the physical keyboard path in _unhandled_input.
+func _privacy_type(key: String) -> void:
+	if _busy or _done:
+		return
+	if key == "back":
+		pin_field.delete_char_at_caret()
+		return
+	if pin_field.text.length() < 6:
+		pin_field.insert_text_at_caret(key)
+		pin_field.text_changed.emit(pin_field.text)
 
 
 func _is_back(event: InputEvent) -> bool:
