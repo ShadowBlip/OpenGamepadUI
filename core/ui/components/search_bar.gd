@@ -27,10 +27,24 @@ func _on_text_changed(new_text: String) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not has_focus():
 		return
+	
+	# The bar is already focused, so a click means "I want to type", matching
+	# the gamepad flow of focusing with X then opening the keyboard with A.
+	# The event is not consumed, so the caret still moves to the click.
+	if event is InputEventMouseButton \
+			and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		_open_keyboard()
+		return
+	
 	if not event.is_action_released("ogui_south"):
 		return
 	
+	_open_keyboard()
+
+
+# Enters the state this bar lives in and opens the virtual keyboard.
+func _open_keyboard() -> void:
 	if state_machine.current_state() != library_state:
 		state_machine.push_state(library_state)
-		
 	keyboard.open(keyboard_context)
