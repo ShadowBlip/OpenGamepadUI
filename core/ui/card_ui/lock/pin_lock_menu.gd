@@ -21,6 +21,12 @@ var keyboard_instance := load("res://core/global/keyboard_instance.tres") as Key
 var _context: KeyboardContext
 # Whether entry is temporarily paused after a wrong PIN.
 var _cooldown := false
+# Whether the wrong-attempt lockout is running: the keypad stays dead and
+# the error label counts down. See PinLock.register_failure.
+var _locked := false
+# Last lockout second written to the error label, to redraw it once a second
+# instead of every frame.
+var _lock_shown_sec := -1
 # The numpad key the controller focus ring was on before it got hidden by
 # touch, mouse, or keyboard input; the ring returns to it on controller use.
 var _ring_key: Control
@@ -61,6 +67,9 @@ func _on_entered() -> void:
 	osk.set_focus_highlight_visible(not privacy)
 	# Grab focus on the first key of the numpad.
 	osk.open()
+	# A lockout recorded before a restart takes effect immediately.
+	if PinLock.lockout_seconds_left() > 0:
+		_enter_lockout()
 
 
 ## Called when the menu is hidden (the lock state was popped).
@@ -85,7 +94,7 @@ func _on_submitted() -> void:
 
 
 func _try_submit() -> void:
-	if _cooldown:
+	if _cooldown or _locked:
 		return
 	# Submitting early (fewer than 6 digits) only shows an error: the field is
 	# kept so the user can finish entering.
@@ -100,13 +109,17 @@ func _try_submit() -> void:
 
 func _unlock() -> void:
 	logger.info("Unlock submitted, popping lock state")
+	PinLock.reset_failures()
 	menu_state_machine.remove_state(state)
 	unlocked.emit()
 
 
-# Show an error, shake the keypad, and briefly ignore input.
+# Show an error, shake the keypad, and briefly ignore input. Once the free
+# attempts are used up the failure also starts a lockout which replaces the
+# brief cooldown.
 func _on_wrong_pin() -> void:
-	logger.info("Wrong PIN, starting cooldown")
+	var locked_for := PinLock.register_failure()
+	logger.info("Wrong PIN, lockout=%d s" % locked_for)
 	_cooldown = true
 	pin_field.text = ""
 	error_label.text = "Incorrect PIN, try again"
@@ -125,11 +138,48 @@ func _on_wrong_pin() -> void:
 	# Re-enable entry after the cooldown if we are still the visible menu.
 	await get_tree().create_timer(1.5).timeout
 	_cooldown = false
+	if PinLock.lockout_seconds_left() > 0:
+		_enter_lockout()
+		return
 	error_label.text = ""
 	logger.info("Cooldown done, input re-enabled")
 	if is_visible_in_tree() and keyboard_instance.context != _context:
 		keyboard_instance.set_context(_context)
 		osk.open()
+
+
+# Keeps the keypad dead for the wrong-attempt lockout, counting the remaining
+# time down in the error label.
+func _enter_lockout() -> void:
+	logger.info("Lockout started, %d s left" % PinLock.lockout_seconds_left())
+	_locked = true
+	_lock_shown_sec = -1
+	pin_field.text = ""
+	if keyboard_instance.context == _context:
+		keyboard_instance.set_context(null)
+	set_process(true)
+	_tick_lockout()
+
+
+func _process(_delta: float) -> void:
+	if _locked:
+		_tick_lockout()
+
+
+func _tick_lockout() -> void:
+	var left := PinLock.lockout_seconds_left()
+	if left <= 0:
+		_locked = false
+		set_process(false)
+		error_label.text = ""
+		logger.info("Lockout expired, input re-enabled")
+		if is_visible_in_tree() and keyboard_instance.context != _context:
+			keyboard_instance.set_context(_context)
+			osk.open()
+		return
+	if left != _lock_shown_sec:
+		_lock_shown_sec = left
+		error_label.text = "Too many attempts. Try again in %s" % PinLock.format_lockout(left)
 
 
 # Hide the controller focus ring when input arrives from touch, mouse, or the
@@ -309,7 +359,7 @@ func _privacy_input(event: InputEvent) -> bool:
 # Types a mapped button's digit, or deletes with the back button, mirroring
 # the physical keyboard path below.
 func _privacy_type(key: String) -> void:
-	if _cooldown:
+	if _cooldown or _locked:
 		return
 	if key == "back":
 		pin_field.delete_char_at_caret()
@@ -330,7 +380,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	# Let a physical keyboard type the PIN directly into the field.
-	if _cooldown or not (event is InputEventKey and event.pressed and not event.echo):
+	if _cooldown or _locked or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 
 	# Handle digit keys (both the top row and the numpad).

@@ -115,12 +115,23 @@ func _on_submitted() -> void:
 func _advance() -> void:
 	if _done or _busy:
 		return
+	# The lockout is shared with the lock screen: verifying the current PIN
+	# here is the same attack surface.
+	var left := PinLock.lockout_seconds_left()
+	if left > 0:
+		msg_label.text = "Too many attempts. Try again in %s" % PinLock.format_lockout(left)
+		return
 
 	if _stage == 0:
 		# Verify the existing code before allowing any change.
 		if not PinLock.verify(pin_field.text):
-			await _show_error("That PIN is not correct")
+			var locked_for := PinLock.register_failure()
+			if locked_for > 0:
+				await _show_error("Too many attempts. Try again in %s" % PinLock.format_lockout(locked_for))
+			else:
+				await _show_error("That PIN is not correct")
 			return
+		PinLock.reset_failures()
 		pin_field.text = ""
 		if mode == MODE_REMOVE:
 			_done = true

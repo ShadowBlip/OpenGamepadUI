@@ -21,6 +21,11 @@ The PIN is never stored in plain text: a random salt is generated and a salted S
 | void | [clear_pin](./#clear_pin)() |
 | void | [set_enabled](./#set_enabled)(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html)) |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [verify](./#verify)(pin: [String](https://docs.godotengine.org/en/stable/classes/class_string.html)) |
+| [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [register_failure](./#register_failure)() |
+| [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [lockout_seconds_left](./#lockout_seconds_left)() |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [is_locked_out](./#is_locked_out)() |
+| void | [reset_failures](./#reset_failures)() |
+| [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [format_lockout](./#format_lockout)(seconds: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | void | [lock_now](./#lock_now)() |
 
 
@@ -105,6 +110,41 @@ Enables or disables the lock without changing the stored code.
 
 
 Returns whether the given code matches the stored PIN hash.
+### `register_failure()`
+
+
+[int](https://docs.godotengine.org/en/stable/classes/class_int.html) **register_failure**()
+
+
+Records a wrong PIN entry. Once past FREE_ATTEMPTS this starts a lockout, escalating to the next LOCKOUT_MINUTES entry with every further wrong PIN. Returns the lockout length in seconds, 0 while still inside the free attempts.
+### `lockout_seconds_left()`
+
+
+[int](https://docs.godotengine.org/en/stable/classes/class_int.html) **lockout_seconds_left**()
+
+
+Seconds remaining before another PIN attempt is allowed, 0 when there is no lockout. The end time is stored as a UTC epoch, so the penalty survives restarts; moving the system clock is the one way around it.
+### `is_locked_out()`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **is_locked_out**()
+
+
+Returns whether PIN entry is currently locked out.
+### `reset_failures()`
+
+
+void **reset_failures**()
+
+
+Clears the wrong-attempt count and any lockout. Call after a correct PIN.
+### `format_lockout()`
+
+
+[String](https://docs.godotengine.org/en/stable/classes/class_string.html) **format_lockout**(seconds: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
+
+
+Formats a lockout duration as h:mm:ss or m:ss for display.
 ### `lock_now()`
 
 
