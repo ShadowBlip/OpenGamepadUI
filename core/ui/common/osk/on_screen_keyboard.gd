@@ -187,14 +187,13 @@ func _nearest_neighbor(idx: int, from_size: int, to_size: int) -> int:
 # Opens the OSK with the given context. The keyboard context determines where
 # keyboard inputs should go, and how to handle submits.
 func open() -> void:
-	# Grab focus on the first key in the first row
-	for r in rows_container.get_children():
-		var row := r as HBoxContainer
-		for k in row.get_children():
-			var key := k as Button
-			key.grab_focus.call_deferred()
-			break
-		break
+	# Grab focus on the first key in the first row. This is deferred and
+	# visibility-checked: every keyboard in the tree shares the global
+	# keyboard instance and receives "opened", so a keyboard that is not
+	# on screen (e.g. another menu's keypad) must not pull focus away from
+	# the one being shown. Focus on an invisible key makes gamepad
+	# navigation leave the keyboard on the very first button press.
+	_grab_first_key_focus.call_deferred()
 
 	# Try to scroll any scroll containers to the target node
 	var target := instance.context.target
@@ -225,6 +224,20 @@ func open() -> void:
 			xwayland.set_input_focus(overlay_window_id, 2)
 
 	opened.emit()
+
+
+# Grabs focus on the first key, unless this keyboard is not on screen. See
+# open() for why the visibility check matters.
+func _grab_first_key_focus() -> void:
+	if not is_visible_in_tree():
+		return
+	for r in rows_container.get_children():
+		var row := r as HBoxContainer
+		for k in row.get_children():
+			var key := k as Button
+			key.grab_focus()
+			break
+		break
 
 
 # Closes the OSK
