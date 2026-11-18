@@ -17,6 +17,7 @@
 | [KeyboardLayout](../KeyboardLayout) | [layout](./#layout) |  |
 | [KeyboardInstance](../KeyboardInstance) | [instance](./#instance) | <Object> |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [closable](./#closable) | true |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [y_backspace_enabled](./#y_backspace_enabled) | true |
 | [CustomLogger](../CustomLogger) | [logger](./#logger) | <unknown> |
 | [VBoxContainer](https://docs.godotengine.org/en/stable/classes/class_vboxcontainer.html) | [rows_container](./#rows_container) | <unknown> |
 
@@ -123,6 +124,13 @@ State machine to use to switch menu states in response to input events.
 
 
 Whether the user can close the keyboard (e.g. by pressing B). Set to [code](https://docs.godotengine.org/en/stable/classes/class_code.html)false[/code](https://docs.godotengine.org/en/stable/classes/class_/code.html) for keyboards which must stay on screen, like the PIN entry lock keypad.
+### `y_backspace_enabled`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) y_backspace_enabled = <span style="color: red;">true</span>
+
+
+Whether a Y button release acts as backspace for the focused text field while the keyboard is open. The PIN lock keypad disables this in privacy mode, where every controller press belongs to the PIN mapping and the field must not be edited behind the user's back.
 ### `logger`
 
 

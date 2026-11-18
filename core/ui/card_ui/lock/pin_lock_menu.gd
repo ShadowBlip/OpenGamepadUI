@@ -63,6 +63,11 @@ func _on_entered() -> void:
 	# hide the focus highlight so typing reveals nothing; normal mode keeps
 	# the focus ring and default key icons.
 	var privacy := PinLock.privacy_mode()
+	# In privacy mode every controller press belongs to the PIN mapping, so
+	# the keyboard's global Y-as-backspace shortcut must stay out of the
+	# field: without this a Y press types its digit and the north release
+	# behind it deletes that digit again.
+	osk.y_backspace_enabled = not privacy
 	osk.set_joypad_glyphs_visible(privacy)
 	osk.set_focus_highlight_visible(not privacy)
 	# Grab focus on the first key of the numpad.
@@ -75,6 +80,7 @@ func _on_entered() -> void:
 ## Called when the menu is hidden (the lock state was popped).
 func _on_exited() -> void:
 	logger.info("Lock menu exited")
+	osk.y_backspace_enabled = true
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
 
@@ -195,6 +201,15 @@ func _input(event: InputEvent) -> void:
 	# Privacy mode takes over all controller input first: mapped buttons type
 	# digits, everything that could move or reveal the focus ring is eaten.
 	if PinLock.privacy_mode() and _privacy_input(event):
+		return
+
+	# Outside privacy mode the ring and the on-screen keys still need their
+	# navigation and activation events, but nothing else may leak past the
+	# lock: the input manager injects global shortcuts alongside plain
+	# presses (ogui_search rides a lone north, the quick bar rides a south
+	# pressed with the guide modifier) and those would act on the menus
+	# behind. Guide stays alive, it opens the quick menu like anywhere else.
+	if not PinLock.privacy_mode() and _swallow_controller_event(event):
 		return
 
 	# Direction navigation comes first. is_action_pressed() matches both the
@@ -343,7 +358,19 @@ func _privacy_input(event: InputEvent) -> bool:
 		if event.pressed:
 			_privacy_type(privacy_key)
 		return true
+	# Privacy mode: nothing else from the controller may leak past the lock.
+	# Every InputPlumber event and raw gamepad event is eaten, including the
+	# ogui_search that the input manager injects alongside a plain north
+	# press (a home-screen shortcut which would disturb this menu's field),
+	# guide combos, and any navigation event that could move the focus ring.
 	if (
+		(
+			event.has_meta("dbus_path")
+			or event is InputEventJoypadButton
+			or event is InputEventJoypadMotion
+		)
+		and not event.is_action("ogui_guide")
+	) or (
 		event.is_action_pressed("ui_accept")
 		or event.is_action_pressed("ogui_south")
 		or event.is_action_pressed("ui_left")
@@ -354,6 +381,34 @@ func _privacy_input(event: InputEvent) -> bool:
 		get_viewport().set_input_as_handled()
 		return true
 	return false
+
+
+# Eats every controller event this menu does not need, presses and releases
+# alike, so no global shortcut can fire while the lock is up: the input
+# manager injects ogui_search alongside a lone north press and the quick bar
+# alongside a south pressed with the guide modifier, and other menus react to
+# raw triggers, bumpers and sticks. Events the menu itself drives are kept:
+# the ui_* navigation and activation actions (the dpad's own and the ui_accept
+# injected for A) and Guide, which opens the quick menu like anywhere else.
+func _swallow_controller_event(event: InputEvent) -> bool:
+	if not (
+		event.has_meta("dbus_path")
+		or event is InputEventJoypadButton
+		or event is InputEventJoypadMotion
+	):
+		return false
+	if (
+		event.is_action("ui_left")
+		or event.is_action("ui_right")
+		or event.is_action("ui_up")
+		or event.is_action("ui_down")
+		or event.is_action("ui_accept")
+		or event.is_action("ui_cancel")
+		or event.is_action("ogui_guide")
+	):
+		return false
+	get_viewport().set_input_as_handled()
+	return true
 
 
 # Types a mapped button's digit, or deletes with the back button, mirroring
