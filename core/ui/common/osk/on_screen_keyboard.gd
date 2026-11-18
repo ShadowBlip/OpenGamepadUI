@@ -319,6 +319,13 @@ func _input(event: InputEvent) -> void:
 	# Block propagation of any input if guide is held, avoids conflicts.
 	if Input.is_action_pressed("ogui_guide"):
 		return
+	# A physical keyboard stays usable while the OSK is shown: the target field
+	# gave up focus to the keys, so forward real key presses into it directly.
+	if event is InputEventKey and event.pressed and event.physical \
+			and instance.context \
+			and instance.context.type == KeyboardContext.TYPE.GODOT:
+		_handle_physical_key(event as InputEventKey)
+		return
 	if event.is_action_released("ogui_east"):
 		get_viewport().set_input_as_handled()
 		if not closable:
@@ -357,6 +364,23 @@ func _gui_input(event: InputEvent) -> void:
 		if not closable:
 			return
 		instance.close()
+
+
+# Route a physical key press into the target field using the same handlers as
+# the on-screen keys. Modifiers alone are ignored (shift+letter already arrives
+# with the shifted unicode), as are keys the field handlers do not understand.
+func _handle_physical_key(event: InputEventKey) -> void:
+	match event.keycode:
+		KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_LEFT, KEY_RIGHT:
+			pass
+		_:
+			if event.unicode <= 0:
+				return
+	
+	var key := KeyboardKeyConfig.new()
+	key.input = event
+	get_viewport().set_input_as_handled()
+	_on_key_pressed(key)
 
 
 # Handle all kinds of key presses. Key inputs get processed depending on the
