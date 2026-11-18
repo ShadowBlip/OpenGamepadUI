@@ -16,6 +16,7 @@
 | [InputIconManager](../InputIconManager) | [input_icons](./#input_icons) | <unknown> |
 | [KeyboardLayout](../KeyboardLayout) | [layout](./#layout) |  |
 | [KeyboardInstance](../KeyboardInstance) | [instance](./#instance) | <Object> |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [closable](./#closable) | true |
 | [CustomLogger](../CustomLogger) | [logger](./#logger) | <unknown> |
 | [VBoxContainer](https://docs.godotengine.org/en/stable/classes/class_vboxcontainer.html) | [rows_container](./#rows_container) | <unknown> |
 
@@ -27,6 +28,8 @@
 | void | [open](./#open)() |
 | void | [close](./#close)() |
 | void | [set_layout](./#set_layout)(key_layout: [KeyboardLayout](../KeyboardLayout)) |
+| void | [set_joypad_glyphs_visible](./#set_joypad_glyphs_visible)(show_glyphs: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html)) |
+| void | [set_focus_highlight_visible](./#set_focus_highlight_visible)(show_highlight: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html)) |
 | void | [set_mode_shift](./#set_mode_shift)(mode: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 
 
@@ -113,6 +116,13 @@ State machine to use to switch menu states in response to input events.
 !!! note
     There is currently no description for this property. Please help us by contributing one!
 
+### `closable`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) closable = <span style="color: red;">true</span>
+
+
+Whether the user can close the keyboard (e.g. by pressing B). Set to [code](https://docs.godotengine.org/en/stable/classes/class_code.html)false[/code](https://docs.godotengine.org/en/stable/classes/class_/code.html) for keyboards which must stay on screen, like the PIN entry lock keypad.
 ### `logger`
 
 
@@ -174,6 +184,20 @@ void **set_layout**(key_layout: [KeyboardLayout](../KeyboardLayout))
 !!! note
     There is currently no description for this method. Please help us by contributing one!
 
+### `set_joypad_glyphs_visible()`
+
+
+void **set_joypad_glyphs_visible**(show_glyphs: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html))
+
+
+Shows a controller button glyph on every key whose layout defines a [member KeyboardKeyConfig.joypad_glyph](https://docs.godotengine.org/en/stable/classes/class_member keyboardkeyconfig.joypad_glyph.html), hiding the shortcut icon those keys normally carry. The PIN keypad uses this to advertise its controller mapping.
+### `set_focus_highlight_visible()`
+
+
+void **set_focus_highlight_visible**(show_highlight: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html))
+
+
+Hides the controller/keyboard focus highlight on all keys. Pointer hover and press feedback stay, but keyboard or controller input can no longer reveal which key holds focus. Used by the PIN keypad's privacy mode.
 ### `set_mode_shift()`
 
 
