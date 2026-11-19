@@ -130,8 +130,13 @@ func populate_keyboard() -> void:
 				button.set_meta("joypad_glyph", key.joypad_glyph)
 				button.set_meta("default_icon", button.icon)
 			
-			# Connect the keyboard key to a method to handle key presses
-			button.button_up.connect(_on_key_pressed.bind(key))
+			# Connect the keyboard key to a method to handle key presses.
+			# Activation happens on press, not release: the raw touch and the
+			# core-pointer echo fire at different phases (the echo completes
+			# its press and release the moment the finger lands, the touch
+			# releases when it lifts), so on button_up a hold longer than the
+			# dedup window below would type the key twice.
+			button.button_down.connect(_on_key_pressed.bind(key))
 			
 			# Create a callback when the keyboard mode changes (i.e. shift is pressed)
 			var on_mode_shift := func _on_mode_shift(mode: MODE_SHIFT) -> void:
