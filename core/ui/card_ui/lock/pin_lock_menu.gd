@@ -59,6 +59,8 @@ func _on_entered() -> void:
 	_close_ui_osk()
 	pin_field.text = ""
 	error_label.text = ""
+	# Show the typed digits when the user opted in; masked by default.
+	pin_field.secret = not PinLock.show_pin()
 	# Route keypad input into the PIN field. The keyboard must not close when
 	# the submit key is pressed: it is the only way to enter a new PIN after
 	# an incorrect one.

@@ -155,6 +155,13 @@ text = "Controller PIN entry"
 separator_visible = false
 description = "Enter the PIN with controller buttons. Digits are not highlighted while typing with keyboard or controller"
 
+[node name="ShowPinToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Show PIN digits"
+separator_visible = false
+description = "Show the digits as they are typed on the lock screen instead of hiding them"
+
 [node name="SetPinButton" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("12_3b8j5")]
 unique_name_in_owner = true
 layout_mode = 2

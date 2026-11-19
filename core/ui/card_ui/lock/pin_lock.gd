@@ -88,6 +88,19 @@ static func set_privacy_mode(enabled: bool) -> void:
 	settings.set_value(SECTION, "privacy_mode", enabled)
 
 
+## Returns whether the lock screen shows typed PIN digits instead of masking
+## them. Hidden by default so onlookers cannot read the code off the screen.
+static func show_pin() -> bool:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	return settings.get_value(SECTION, "show_pin", false)
+
+
+## Enables or disables showing typed PIN digits on the lock screen.
+static func set_show_pin(enabled: bool) -> void:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	settings.set_value(SECTION, "show_pin", enabled)
+
+
 ## Returns the privacy-mode key a controller event stands for: a digit,
 ## "back" for backspace, or "" when the event is not a mapped button. Both
 ## press and release match so menus can consume the whole pair and keep the
