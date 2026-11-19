@@ -13,6 +13,12 @@ Displays an always-visible numeric keypad which can be operated with a controlle
 | [State](../State) | [state](./#state) |  |
 | [StateMachine](../StateMachine) | [menu_state_machine](./#menu_state_machine) | <Object> |
 | [KeyboardInstance](../KeyboardInstance) | [keyboard_instance](./#keyboard_instance) | <unknown> |
+| [GamescopeInstance](../GamescopeInstance) | [gamescope](./#gamescope) | <unknown> |
+| [InputPlumberInstance](../InputPlumberInstance) | [input_plumber](./#input_plumber) | <unknown> |
+| [StateMachine](../StateMachine) | [global_state_machine](./#global_state_machine) | <Object> |
+| [State](../State) | [in_game_state](./#in_game_state) | <Object> |
+| [StateMachine](../StateMachine) | [popup_state_machine](./#popup_state_machine) | <Object> |
+| [State](../State) | [osk_state](./#osk_state) | <Object> |
 | [CustomLogger](../CustomLogger) | [logger](./#logger) | <unknown> |
 | [OnScreenKeyboard](../OnScreenKeyboard) | [osk](./#osk) | <unknown> |
 | [LineEdit](https://docs.godotengine.org/en/stable/classes/class_lineedit.html) | [pin_field](./#pin_field) | <unknown> |
@@ -44,6 +50,60 @@ The [State](../State) which causes this menu to be displayed.
 
 
 [KeyboardInstance](../KeyboardInstance) keyboard_instance
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `gamescope`
+
+
+[GamescopeInstance](../GamescopeInstance) gamescope
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `input_plumber`
+
+
+[InputPlumberInstance](../InputPlumberInstance) input_plumber
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `global_state_machine`
+
+
+[StateMachine](../StateMachine) global_state_machine
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `in_game_state`
+
+
+[State](../State) in_game_state
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `popup_state_machine`
+
+
+[StateMachine](../StateMachine) popup_state_machine
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `osk_state`
+
+
+[State](../State) osk_state
 
 
 !!! note

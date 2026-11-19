@@ -5,7 +5,7 @@
 Full-screen dialog for changing or removing the device PIN.
 ## Description
 
-Opened from the settings menu and displayed over the whole screen. When a PIN already exists the user must enter it correctly before any change can be made. For MODE_CHANGE the new code is then entered twice to confirm; for MODE_REMOVE the lock is cleared as soon as the current code matches. The dialog can be dismissed at any time with the cancel button, the gamepad B button, or the Escape key, which leaves the previous configuration untouched. In privacy mode B types backspace instead, so holding it for B_HOLD_CANCEL_MS cancels the dialog.
+Opened from the settings menu and displayed over the whole screen. When a PIN already exists the user must enter it correctly before any change can be made. For MODE_CHANGE the new code is then entered twice to confirm; for MODE_REMOVE the lock is cleared as soon as the current code matches. The dialog can be dismissed at any time with the cancel button or the Escape key, which leaves the previous configuration untouched. The gamepad B button types backspace instead, so holding it for B_HOLD_CANCEL_MS cancels the dialog.
 ## Properties
 
 | Type | Name | Default |

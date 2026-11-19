@@ -7,16 +7,16 @@ class_name PinSetupMenu
 ## PIN already exists the user must enter it correctly before any change can
 ## be made. For MODE_CHANGE the new code is then entered twice to confirm;
 ## for MODE_REMOVE the lock is cleared as soon as the current code matches.
-## The dialog can be dismissed at any time with the cancel button, the
-## gamepad B button, or the Escape key, which leaves the previous
-## configuration untouched. In privacy mode B types backspace instead, so
-## holding it for B_HOLD_CANCEL_MS cancels the dialog.
+## The dialog can be dismissed at any time with the cancel button or the
+## Escape key, which leaves the previous configuration untouched. The gamepad
+## B button types backspace instead, so holding it for B_HOLD_CANCEL_MS
+## cancels the dialog.
 
 ## Asking for a new code (enter + confirm).
 const MODE_CHANGE := 0
 ## Removing the stored code after verifying it.
 const MODE_REMOVE := 1
-## How long B must be held in privacy mode to cancel the dialog.
+## How long B must be held to cancel the dialog.
 const B_HOLD_CANCEL_MS := 600
 
 ## Which operation this dialog performs. Must be set before adding the
@@ -36,12 +36,12 @@ var _first_pin := ""
 var _done := false
 # Set while an error message is displayed and input is paused.
 var _busy := false
-# Time the privacy-mode B press started; on release a short press deletes a
-# digit and a long one cancels the dialog. See _privacy_back and _process.
+# Time the B press started; on release a short press deletes a digit and a
+# long one cancels the dialog. See _pad_back and _process.
 var _back_press_ms := 0
-# The numpad key the focus ring was on before touch/mouse/keyboard input
-# hid it; see the matching logic in the lock menu.
-var _ring_key: Control
+# Set once closed: the dialog hides itself and keeps swallowing ogui_east
+# events for a moment before freeing (see _close_and_linger).
+var _closed := false
 var logger := Log.get_logger("PinSetupMenu", Log.LEVEL.INFO)
 
 @onready var osk := $%Keyboard as OnScreenKeyboard
@@ -72,21 +72,21 @@ func _ready() -> void:
 	# Take input away from the settings menu behind this dialog and route
 	# the numpad into the PIN field, exactly like the lock menu does.
 	get_viewport().gui_release_focus()
+	# Show the typed digits when the user opted in; masked by default.
+	pin_field.secret = not PinLock.show_pin()
 	_context = KeyboardContext.new(KeyboardContext.TYPE.GODOT, pin_field, false)
 	_context.submitted.connect(_on_submitted)
 	keyboard_instance.set_context(_context)
 	logger.info("Setup dialog opened")
-	# Privacy mode visuals, same as the lock menu: button glyphs on the keys,
-	# no focus highlight while typing. B deletes instead of closing, so the
-	# on-screen Cancel button advertises the long press that still does.
-	var privacy := PinLock.privacy_mode()
-	osk.set_joypad_glyphs_visible(privacy)
-	osk.set_focus_highlight_visible(not privacy)
-	# Privacy mode: the keyboard's global Y-as-backspace shortcut must not
-	# edit the field behind the PIN mapping, same rule as the lock menu.
-	osk.y_backspace_enabled = not privacy
-	if privacy:
-		cancel_button.text = "Cancel (hold B)"
+	# Same as the lock menu: button glyphs advertise the controller typing
+	# mapping and there is no focus highlight. B deletes instead of closing,
+	# so the on-screen Cancel button advertises the long press that still
+	# does, and the keyboard's global Y-as-backspace shortcut must not edit
+	# the field behind the PIN mapping.
+	osk.set_joypad_glyphs_visible(true)
+	osk.set_focus_highlight_visible(false)
+	osk.y_backspace_enabled = false
+	cancel_button.text = "Cancel (hold B)"
 	osk.open()
 
 
@@ -97,10 +97,23 @@ func _exit_tree() -> void:
 
 
 func _close() -> void:
-	if _done:
+	if _done or _closed:
 		return
 	logger.info("Setup dialog cancelled")
-	queue_free()
+	_close_and_linger()
+
+
+# Closing fires on the injected button-release action, and the raw SDL event
+# mirroring the same button-up arrives frames later - after a dialog freed
+# here would be gone. Menus behind react to that raw release: the settings
+# menu pops the General submenu on an ogui_east release and drops the user
+# to the top level. So stay in the tree, invisible, swallowing ogui_east
+# events until the raw release echo is over.
+func _close_and_linger() -> void:
+	_closed = true
+	visible = false
+	var timer := get_tree().create_timer(0.4)
+	timer.timeout.connect(queue_free)
 
 
 # Automatically advance once all 6 digits have been entered.
@@ -202,6 +215,13 @@ func _show_error(message: String) -> void:
 func _input(event: InputEvent) -> void:
 	if _done:
 		return
+	if _closed:
+		# Swallow the raw release echoes of the button that closed the
+		# dialog so they cannot reach the watchers behind (see
+		# _close_and_linger).
+		if event.is_action("ogui_east"):
+			get_viewport().set_input_as_handled()
+		return
 
 	# This dialog is added at the scene root, above the input manager, so it
 	# receives every raw SDL gamepad event too. While InputPlumber is running
@@ -213,157 +233,36 @@ func _input(event: InputEvent) -> void:
 	# still work. Same rule as InputManager._input.
 	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not event.has_meta("dbus_path"):
 		if input_plumber.is_running():
+			# Consume raw button-up events. The injected copy is the only one
+			# the dialog needs, and menus behind react to the raw release:
+			# the settings menu pops the General submenu on an ogui_east
+			# (B) release and would drop the user to the top level.
+			if not event.is_pressed():
+				get_viewport().set_input_as_handled()
 			return
 
-	# Privacy mode takes over all controller input before the back check:
-	# mapped buttons type (B deletes, or cancels when held), so Escape and
+	# The controller types through the PIN mapping (B deletes, or cancels
+	# when held) and every other controller event is eaten so nothing can
+	# leak to the settings menu behind or trip a global shortcut; Escape and
 	# the Cancel button are the only other ways out of the dialog.
-	if PinLock.privacy_mode() and _privacy_input(event):
+	if _pad_input(event):
 		return
 
-	# Outside privacy mode the ring and keys still need navigation and
-	# activation, but no other controller input may leak to the settings
-	# menu behind or to global shortcuts (ogui_search rides a lone north,
-	# the quick bar rides a south with the guide modifier). Guide stays
-	# alive. Same rule as the lock menu.
-	if not PinLock.privacy_mode() and _swallow_controller_event(event):
-		return
-
-	# B / Escape / the on-screen Cancel button dismiss the dialog. The event
-	# is swallowed so the settings menu behind does not also go back.
-	if _is_back(event):
+	# Escape dismisses the dialog on release, and the release is consumed:
+	# Escape is bound to ogui_east as well, so letting it through would make
+	# the settings menu behind pop the General submenu and drop the user to
+	# the top level.
+	if event.is_action_released("ogui_east"):
 		get_viewport().set_input_as_handled()
-		_close()
-		return
-
-	# Same focus-ring behaviour as the lock menu: arrows and the dpad keep
-	# (or restore) the ring, typing and touching hide it while remembering
-	# where the last used key was. Direction events are checked first:
-	# is_action_pressed() matches both InputPlumber's ui_* actions from the
-	# dpad and the arrow InputEventKeys of a physical keyboard, so both take
-	# the identical path and continue from the last typed number.
-	if event.is_action_pressed("ui_left"):
-		_navigate_or_swallow("left")
-		return
-	if event.is_action_pressed("ui_right"):
-		_navigate_or_swallow("right")
-		return
-	if event.is_action_pressed("ui_up"):
-		_navigate_or_swallow("up")
-		return
-	if event.is_action_pressed("ui_down"):
-		_navigate_or_swallow("down")
-		return
-
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key_event := event as InputEventKey
-		# Enter presses the selected pad button, like A on a controller.
-		if key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER:
-			_press_selected_key_or_submit()
-			return
-		var typed := _pad_button_for_text(String.chr(key_event.unicode))
-		if typed != null:
-			# Remember the typed digit as the ring position and drop focus
-			# without letting _hide_focus_ring overwrite it with the key that
-			# merely still held focus from before.
-			_ring_key = typed
-			var focused_typed := get_viewport().gui_get_focus_owner()
-			if focused_typed and osk.is_ancestor_of(focused_typed):
-				focused_typed.release_focus()
-		else:
-			var focused_key := get_viewport().gui_get_focus_owner()
-			if focused_key and osk.is_ancestor_of(focused_key):
-				_ring_key = focused_key
-		_hide_focus_ring()
-		return
-
-	if event is InputEventScreenTouch or event is InputEventMouseButton:
-		_hide_focus_ring()
+		if event is InputEventKey and event.physical_keycode == KEY_ESCAPE:
+			_close()
 		return
 
 
-# Enter behaves like the controller A button: it presses whatever button the
-# focus ring is currently on (including Cancel). When nothing is selected it
-# falls back to the on-screen submit behaviour. Mirrors the lock menu.
-func _press_selected_key_or_submit() -> void:
-	get_viewport().set_input_as_handled()
-	if _busy:
-		return
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused is Button and is_instance_valid(focused) and focused.is_visible_in_tree():
-		(focused as Button).pressed.emit()
-		if is_instance_valid(focused):
-			(focused as Button).button_up.emit()
-		return
-	_on_submitted()
-
-
-# Runs _navigate_from_ring for the given direction and consumes the event when
-# it acted, so the global input manager cannot grab an unrelated control.
-func _navigate_or_swallow(direction: String) -> void:
-	if _navigate_from_ring(direction):
-		get_viewport().set_input_as_handled()
-
-
-# Moves the controller focus one key in the requested direction, always
-# continuing from the last used key: the pad button that currently holds
-# focus, or the key remembered in _ring_key when typing or touch has hidden
-# the ring. Mirrors the helper in the lock menu.
-func _navigate_from_ring(direction: String) -> bool:
-	var origin := _ring_key
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused and osk.is_ancestor_of(focused):
-		origin = focused
-	if not is_instance_valid(origin):
-		return false
-	var next: NodePath
-	match direction:
-		"left":
-			next = origin.focus_neighbor_left
-		"right":
-			next = origin.focus_neighbor_right
-		"up":
-			next = origin.focus_neighbor_top
-		"down":
-			next = origin.focus_neighbor_bottom
-	if next.is_empty():
-		return false
-	origin.grab_focus()
-	var target := origin.get_node_or_null(next) as Control
-	if target == null or not target.is_visible_in_tree():
-		return true
-	target.grab_focus()
-	# Deferred re-assert so our grab lands after the global input manager's
-	# deferred _find_focus grab, which it queues when nothing is focused.
-	# Mirrors the helper in the lock menu.
-	target.grab_focus.call_deferred()
-	_ring_key = target
-	return true
-
-
-# Removes the focus ring, remembering which pad key held it.
-func _hide_focus_ring() -> void:
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused and osk.is_ancestor_of(focused):
-		_ring_key = focused
-		focused.release_focus()
-
-
-# Returns the numpad button whose label is the given character, if any.
-func _pad_button_for_text(char: String) -> Button:
-	if char.length() != 1:
-		return null
-	for button in osk.find_children("*", "Button", true, false):
-		if (button as Button).text == char:
-			return button as Button
-	return null
-
-
-# Privacy mode controller input, mirroring the lock menu: mapped buttons type
-# (backspace deletes), Enter acts as the on-screen submit, and A or any
-# navigation event is eaten so the focus ring cannot move or highlight.
-# Returns true when the event was consumed.
-func _privacy_input(event: InputEvent) -> bool:
+# Controller input, mirroring the lock menu: mapped buttons type (backspace
+# deletes, or cancels when held), Enter acts as the on-screen submit, and
+# every other controller event is eaten. Returns true when consumed.
+func _pad_input(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 			get_viewport().set_input_as_handled()
@@ -372,17 +271,17 @@ func _privacy_input(event: InputEvent) -> bool:
 			return true
 		# Other keys keep using the normal typing paths.
 		return false
-	var privacy_key := PinLock.privacy_key_for(event)
-	if privacy_key != "":
+	var pin_key := PinLock.pin_key_for(event)
+	if pin_key != "":
 		get_viewport().set_input_as_handled()
-		if privacy_key == "back":
-			_privacy_back(event)
+		if pin_key == "back":
+			_pad_back(event)
 		elif event.pressed:
-			_privacy_type(privacy_key)
+			_pad_type(pin_key)
 		return true
-	# Privacy mode: eat every remaining controller event so nothing disturbs
-	# the dialog behind the PIN field - notably the ogui_search the input
-	# manager injects alongside a plain north press. Guide stays alive.
+	# Eat every remaining controller event so nothing disturbs the dialog
+	# behind the PIN field - notably the ogui_search the input manager
+	# injects alongside a plain north press. Guide stays alive.
 	if (
 		(
 			event.has_meta("dbus_path")
@@ -403,35 +302,9 @@ func _privacy_input(event: InputEvent) -> bool:
 	return false
 
 
-# Eats every controller event this dialog does not need, presses and releases
-# alike, so no global shortcut can fire over it: the input manager injects
-# ogui_search alongside a lone north press and the quick bar alongside a
-# south pressed with the guide modifier. The ui_* navigation and activation
-# actions and Guide are kept. Same rule as the lock menu.
-func _swallow_controller_event(event: InputEvent) -> bool:
-	if not (
-		event.has_meta("dbus_path")
-		or event is InputEventJoypadButton
-		or event is InputEventJoypadMotion
-	):
-		return false
-	if (
-		event.is_action("ui_left")
-		or event.is_action("ui_right")
-		or event.is_action("ui_up")
-		or event.is_action("ui_down")
-		or event.is_action("ui_accept")
-		or event.is_action("ui_cancel")
-		or event.is_action("ogui_guide")
-	):
-		return false
-	get_viewport().set_input_as_handled()
-	return true
-
-
 # Types a mapped button's digit, mirroring the physical keyboard path in
 # _unhandled_input.
-func _privacy_type(key: String) -> void:
+func _pad_type(key: String) -> void:
 	if _busy or _done:
 		return
 	if pin_field.text.length() < 6:
@@ -439,8 +312,8 @@ func _privacy_type(key: String) -> void:
 		pin_field.text_changed.emit(pin_field.text)
 
 
-# B in privacy mode: the press is remembered, the release decides.
-func _privacy_back(event: InputEvent) -> void:
+# B: the press is remembered, the release decides.
+func _pad_back(event: InputEvent) -> void:
 	if event.pressed:
 		_back_press_ms = Time.get_ticks_msec()
 		return
@@ -471,20 +344,9 @@ func _process(_delta: float) -> void:
 		return
 	if input_manager == null:
 		return
-	if input_manager.actions_pressed.get(PinLock.PRIVACY_BACK_ACTION, false):
+	if input_manager.actions_pressed.get(PinLock.PIN_BACK_ACTION, false):
 		return
 	_finish_back_press()
-
-
-func _is_back(event: InputEvent) -> bool:
-	if event is InputEventKey and event.pressed and not event.echo:
-		return event.keycode == KEY_ESCAPE
-	if event is InputEventJoypadButton and event.pressed:
-		return event.button_index == JOY_BUTTON_B
-	if event is InputEventAction and event.pressed:
-		# InputPlumber injects the B button as ogui_east (not ui_cancel).
-		return event.action == "ui_cancel" or event.action == "ogui_east"
-	return false
 
 
 # Let a physical keyboard type the PIN directly into the field, matching the

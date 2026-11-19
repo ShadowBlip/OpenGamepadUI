@@ -10,7 +10,7 @@ class_name PinLock
 ## The settings section used to store the lock configuration.
 const SECTION := "security.pin_lock"
 
-## Controller button actions typed as PIN digits in privacy mode: dpad for
+## Controller button actions typed as PIN digits on the PIN screens: dpad for
 ## 1-4, triggers and shoulders for 5-8, face buttons for 9 and 0.
 ##
 ## The face button entries look crossed because Xbox-style pads follow the
@@ -19,7 +19,7 @@ const SECTION := "security.pin_lock"
 ## all report a press of Y as BTN_WEST and of X as BTN_NORTH. The input
 ## icons follow the same aliases (joypad/y is the north texture), so the
 ## keypad's glyph badges stay truthful with these bindings.
-const PRIVACY_BUTTON_DIGITS := {
+const PIN_BUTTON_DIGITS := {
 	"ui_up": "1",
 	"ui_left": "2",
 	"ui_down": "3",
@@ -32,8 +32,8 @@ const PRIVACY_BUTTON_DIGITS := {
 	"ogui_north": "0",
 }
 
-## Action whose button acts as backspace in privacy mode.
-const PRIVACY_BACK_ACTION := "ogui_east"
+## Action whose button acts as backspace on the PIN screens.
+const PIN_BACK_ACTION := "ogui_east"
 
 ## Consecutive wrong PINs accepted before lockouts start.
 const FREE_ATTEMPTS := 3
@@ -76,18 +76,6 @@ static func is_enabled() -> bool:
 	return settings.get_value(SECTION, "enabled", false)
 
 
-## Returns whether controller PIN entry (privacy mode) is enabled.
-static func privacy_mode() -> bool:
-	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
-	return settings.get_value(SECTION, "privacy_mode", true)
-
-
-## Enables or disables controller PIN entry (privacy mode).
-static func set_privacy_mode(enabled: bool) -> void:
-	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
-	settings.set_value(SECTION, "privacy_mode", enabled)
-
-
 ## Returns whether the lock screen shows typed PIN digits instead of masking
 ## them. Hidden by default so onlookers cannot read the code off the screen.
 static func show_pin() -> bool:
@@ -101,7 +89,7 @@ static func set_show_pin(enabled: bool) -> void:
 	settings.set_value(SECTION, "show_pin", enabled)
 
 
-## Returns the privacy-mode key a controller event stands for: a digit,
+## Returns the PIN-screen key a controller event stands for: a digit,
 ## "back" for backspace, or "" when the event is not a mapped button. Both
 ## press and release match so menus can consume the whole pair and keep the
 ## keypad's own gamepad shortcuts from firing as well.
@@ -111,7 +99,7 @@ static func set_show_pin(enabled: bool) -> void:
 ## injected action always counts, the raw event only while InputPlumber is
 ## not running. Keyboard events and the engine's automatic action copies
 ## never match, so typing stays a separate path.
-static func privacy_key_for(event: InputEvent) -> String:
+static func pin_key_for(event: InputEvent) -> String:
 	if event.has_meta("dbus_path"):
 		pass
 	elif event is InputEventJoypadButton or event is InputEventJoypadMotion:
@@ -120,11 +108,11 @@ static func privacy_key_for(event: InputEvent) -> String:
 			return ""
 	else:
 		return ""
-	if event.is_action(PRIVACY_BACK_ACTION):
+	if event.is_action(PIN_BACK_ACTION):
 		return "back"
-	for action in PRIVACY_BUTTON_DIGITS:
+	for action in PIN_BUTTON_DIGITS:
 		if event.is_action(action):
-			return PRIVACY_BUTTON_DIGITS[action]
+			return PIN_BUTTON_DIGITS[action]
 	return ""
 
 
