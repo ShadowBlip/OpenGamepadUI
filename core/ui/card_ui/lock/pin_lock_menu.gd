@@ -76,6 +76,7 @@ func _on_entered() -> void:
 	if PinLock.lockout_seconds_left() > 0:
 		_enter_lockout()
 	_set_window_above(true)
+	_start_top_keeper()
 
 
 ## Called when the menu is hidden (the lock state was popped).
@@ -84,6 +85,7 @@ func _on_exited() -> void:
 	osk.y_backspace_enabled = true
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
+	_stop_top_keeper()
 	_set_window_above(false)
 
 
@@ -99,6 +101,33 @@ func _set_window_above(above: bool) -> void:
 	window.set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, above)
 	if above:
 		window.move_to_front()
+
+
+# Some X11 compositors stack newly mapped windows above the flagged window
+# anyway, so keep re-asserting the raise (and with it the input focus) for as
+# long as the lock is on screen. Harmless on compliant compositors.
+var _top_keeper := Timer.new()
+
+
+func _start_top_keeper() -> void:
+	if DisplayServer.get_name() != "x11":
+		return
+	_top_keeper.wait_time = 1.0
+	_top_keeper.timeout.connect(_assert_window_on_top)
+	if not _top_keeper.is_inside_tree():
+		add_child(_top_keeper)
+	_top_keeper.start()
+
+
+func _stop_top_keeper() -> void:
+	_top_keeper.stop()
+
+
+func _assert_window_on_top() -> void:
+	if not is_visible_in_tree():
+		return
+	var window := get_window()
+	window.move_to_front()
 
 
 # Automatically submit once all 6 digits have been entered.
