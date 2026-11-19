@@ -25,6 +25,14 @@ func _on_text_changed(new_text: String) -> void:
 
 # Handle GUI input to request opening the on-screen keyboard.
 func _gui_input(event: InputEvent) -> void:
+	# A single tap means "I want to type", the way a text field behaves on a
+	# phone. Touches synthesized from mouse events must not take this path so
+	# the double-click rule below keeps its meaning. The event is not
+	# consumed, so focus and caret placement still happen as usual.
+	if event is InputEventScreenTouch and event.pressed \
+			and not event.is_from_emulation():
+		_open_keyboard()
+
 	if not has_focus():
 		return
 	
