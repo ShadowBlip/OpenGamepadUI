@@ -75,6 +75,7 @@ func _on_entered() -> void:
 	# A lockout recorded before a restart takes effect immediately.
 	if PinLock.lockout_seconds_left() > 0:
 		_enter_lockout()
+	_set_window_above(true)
 
 
 ## Called when the menu is hidden (the lock state was popped).
@@ -83,6 +84,21 @@ func _on_exited() -> void:
 	osk.y_backspace_enabled = true
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
+	_set_window_above(false)
+
+
+# X11 gives no privileged layer to the launcher, so a fullscreen game window
+# can stack on top of the lock screen and hide it while it keeps rendering.
+# Float the window above its siblings for as long as the lock is shown, then
+# hand the z-order back. Compositors which do not support the flag (Wayland)
+# keep their existing layering.
+func _set_window_above(above: bool) -> void:
+	if DisplayServer.get_name() != "x11":
+		return
+	var window := get_window()
+	window.set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, above)
+	if above:
+		window.move_to_front()
 
 
 # Automatically submit once all 6 digits have been entered.
