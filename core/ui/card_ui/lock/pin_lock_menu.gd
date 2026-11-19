@@ -20,6 +20,8 @@ var gamescope := load("res://core/systems/gamescope/gamescope.tres") as Gamescop
 var input_plumber := load("res://core/systems/input/input_plumber.tres") as InputPlumberInstance
 var global_state_machine := preload("res://assets/state/state_machines/global_state_machine.tres") as StateMachine
 var in_game_state := preload("res://assets/state/states/in_game.tres") as State
+var popup_state_machine := preload("res://assets/state/state_machines/popup_state_machine.tres") as StateMachine
+var osk_state := preload("res://assets/state/states/osk.tres") as State
 
 # The keyboard context routing numpad input into the PIN field.
 var _context: KeyboardContext
@@ -54,6 +56,7 @@ func _exit_tree() -> void:
 ## Called when the menu becomes visible (the lock state was entered).
 func _on_entered() -> void:
 	logger.info("Lock menu entered")
+	_close_ui_osk()
 	pin_field.text = ""
 	error_label.text = ""
 	# Route keypad input into the PIN field. The keyboard must not close when
@@ -90,6 +93,28 @@ func _on_exited() -> void:
 	osk.y_backspace_enabled = true
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
+
+
+# Closes the card UI's on-screen keyboard before the lock is shown. It renders
+# with a high z-index above every menu, so an open keyboard would cover the
+# keypad, and one left open across a suspend stays on screen after resume as a
+# dead, input-transparent ghost over the whole UI. Hiding it synchronously
+# matters: the animated close runs its fade/slide tweens, and a suspend that
+# fires right after the lock is pushed (the sleep-hook case) freezes those
+# mid-flight with the keyboard still visible.
+func _close_ui_osk() -> void:
+	popup_state_machine.remove_state(osk_state)
+	for node in get_tree().get_nodes_in_group("osk"):
+		var keyboard := node as OnScreenKeyboard
+		if keyboard == null or keyboard == osk:
+			continue
+		keyboard.visible = false
+		# The fade effect animates the root's alpha; reset it so the keyboard
+		# cannot reappear half-faded.
+		keyboard.modulate = Color.WHITE
+		var panel := keyboard.get_node_or_null("MarginContainer/PanelContainer") as CanvasItem
+		if panel != null:
+			panel.visible = false
 
 
 # Over a running game, InputPlumber passes gamepad events to the game and
