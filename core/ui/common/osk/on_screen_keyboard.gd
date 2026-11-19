@@ -21,6 +21,14 @@ var in_game_state := load("res://assets/state/states/in_game.tres") as State
 var osk_state := preload("res://assets/state/states/osk.tres") as State
 var input_icons := load("res://core/systems/input/input_icon_manager.tres") as InputIconManager
 
+# A touchscreen tap reaches Godot twice per tap: the raw touch plus the
+# core-pointer event X reports alongside it. Both activate the key button, so
+# one tap would type two characters. The echoes of one tap land within a
+# frame or two of each other; swallow a re-activation of the same key that
+# fast. Physical key repeat is exempt because it is an intentional stream.
+var _last_press_token := ""
+var _last_press_msec := 0
+
 # Different states of mode shift (i.e. when the user presses "shift" or "caps")
 enum MODE_SHIFT {
 	OFF,
@@ -389,6 +397,13 @@ func _on_key_pressed(key: KeyboardKeyConfig) -> void:
 	if not instance.context:
 		logger.warn("Keyboard context not set, nowhere to send key input.")
 		return
+	if not key.input.echo:
+		var token := "%d:%d" % [key.input.keycode, key.input.unicode]
+		var now := Time.get_ticks_msec()
+		if token == _last_press_token and now - _last_press_msec < 90:
+			return
+		_last_press_token = token
+		_last_press_msec = now
 
 	match instance.context.type:
 		KeyboardContext.TYPE.GODOT:
