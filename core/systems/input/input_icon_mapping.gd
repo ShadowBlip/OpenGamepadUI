@@ -10,6 +10,13 @@ class_name InputIconMapping
 ## Input device names to match
 @export var device_names: PackedStringArray
 
+## Whether this mapping uses the Nintendo face-button layout, where the face
+## buttons Godot exposes as X and Y sit at the north and west positions
+## instead of the Xbox west and north positions. [InputIconManager] swaps
+## index-based paths (i.e. "joypad/x", "joypad/y") for these mappings so
+## hints advertise the button the user actually presses.
+@export var nintendo_layout := false
+
 @export_category("Diagram")
 @export var diagram: Texture
 

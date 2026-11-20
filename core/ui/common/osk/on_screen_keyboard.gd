@@ -50,6 +50,9 @@ enum MODE_SHIFT {
 @export var y_backspace_enabled := true
 var _mode_shift: MODE_SHIFT = MODE_SHIFT.OFF
 var _last_input_focus: int
+# Whether key buttons advertise their joypad glyph instead of their shortcut
+# icon (see set_joypad_glyphs_visible).
+var _joypad_glyphs_visible := false
 # Shared stylebox used to hide the focus highlight of keys (PIN privacy mode).
 var _empty_focus := StyleBoxEmpty.new()
 var logger := Log.get_logger("OSK", Log.LEVEL.INFO)
@@ -66,6 +69,8 @@ func _ready() -> void:
 		return
 	instance.keyboard_opened.connect(open)
 	instance.keyboard_closed.connect(close)
+	# Keep the key glyphs pointing at the mapping of the controller in use.
+	input_icons.input_type_changed.connect(_refresh_key_icons)
 	populate_keyboard()
 
 
@@ -102,33 +107,21 @@ func populate_keyboard() -> void:
 			var display := key.get_text()
 			button.text = display
 			
-			# Display the joypad icon if this key has controller shortcuts.
+			# Remember the controller shortcut and the advertised glyph for
+			# this key. _refresh_key_icons() resolves those paths into icons
+			# and re-resolves them when the active controller changes.
 			if key.input:
-				var is_shortcut_key := false
+				var shortcut := ""
 				if key.input.keycode == KEY_BACKSPACE:
-					var textures := input_icons.parse_path("joypad/x", "", InputIconManager.InputType.GAMEPAD)
-					if textures.size() > 0:
-						button.icon = textures[0]
-					is_shortcut_key = true
+					shortcut = "joypad/x"
 				if key.input.keycode == KEY_SHIFT:
-					var textures := input_icons.parse_path("joypad/lt", "", InputIconManager.InputType.GAMEPAD)
-					if textures.size() > 0:
-						button.icon = textures[0]
-					is_shortcut_key = true
+					shortcut = "joypad/lt"
 				if key.input.keycode == KEY_ENTER:
-					var textures := input_icons.parse_path("joypad/rt", "", InputIconManager.InputType.GAMEPAD)
-					if textures.size() > 0:
-						button.icon = textures[0]
-					is_shortcut_key = true
-				if is_shortcut_key:
-					button.expand_icon = true
-					button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			
-			# Remember an advertised controller glyph so set_joypad_glyphs_visible
-			# can swap it in later, with the shortcut icon to restore afterwards.
+					shortcut = "joypad/rt"
+				if shortcut != "":
+					button.set_meta("shortcut_glyph", shortcut)
 			if key.joypad_glyph != "":
 				button.set_meta("joypad_glyph", key.joypad_glyph)
-				button.set_meta("default_icon", button.icon)
 			
 			# Connect the keyboard key to a method to handle key presses.
 			# Activation happens on press, not release: the raw touch and the
@@ -181,6 +174,7 @@ func populate_keyboard() -> void:
 			button.focus_next = button.focus_neighbor_right
 			button.focus_previous = button.focus_neighbor_left
 
+	_refresh_key_icons()
 	instance.keyboard_populated.emit()
 
 
@@ -285,18 +279,30 @@ func set_layout(key_layout: KeyboardLayout) -> void:
 ## keys normally carry. The PIN keypad uses this to advertise its controller
 ## mapping.
 func set_joypad_glyphs_visible(show_glyphs: bool) -> void:
+	_joypad_glyphs_visible = show_glyphs
+	_refresh_key_icons()
+
+
+## Re-resolves every key's controller glyph or shortcut icon against the
+## mapping of the controller in use. Runs on layout rebuilds and whenever the
+## active input device changes, so the keyboard never shows another pad's
+## face buttons.
+func _refresh_key_icons(_input_type: InputIconManager.InputType = InputIconManager.InputType.GAMEPAD) -> void:
 	for key_button in _all_keys():
-		var glyph := key_button.get_meta("joypad_glyph", "") as String
-		if glyph == "":
+		var path := ""
+		if _joypad_glyphs_visible:
+			path = key_button.get_meta("joypad_glyph", "") as String
+		if path == "":
+			path = key_button.get_meta("shortcut_glyph", "") as String
+		if path == "":
+			key_button.icon = null
 			continue
-		if not show_glyphs:
-			key_button.icon = key_button.get_meta("default_icon") as Texture2D
+		var textures := input_icons.parse_path(path, "", InputIconManager.InputType.GAMEPAD)
+		if textures.is_empty():
 			continue
-		var textures := input_icons.parse_path(glyph, "", InputIconManager.InputType.GAMEPAD)
-		if textures.size() > 0:
-			key_button.icon = textures[0]
-			key_button.expand_icon = true
-			key_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		key_button.icon = textures[0]
+		key_button.expand_icon = true
+		key_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
 ## Hides the controller/keyboard focus highlight on all keys. Pointer hover
