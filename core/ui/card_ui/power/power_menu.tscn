@@ -132,6 +132,12 @@ layout_mode = 2
 text = "Shutdown"
 click_focuses = false
 
+[node name="DesktopButton" parent="PanelContainer/MarginContainer/VBoxContainer" instance=ExtResource("12_2pwjc")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Switch to Desktop"
+click_focuses = false
+
 [node name="HSeparator" type="HSeparator" parent="PanelContainer/MarginContainer/VBoxContainer"]
 layout_mode = 2
 

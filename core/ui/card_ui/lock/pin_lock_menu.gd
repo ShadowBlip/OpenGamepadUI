@@ -155,10 +155,9 @@ func _on_submitted() -> void:
 func _try_submit() -> void:
 	if _cooldown or _locked:
 		return
-	# Submitting early (fewer than 6 digits) only shows an error: the field is
-	# kept so the user can finish entering.
+	# Six digits submit on their own (see _on_pin_text_changed), so an early
+	# Enter is simply a no-op.
 	if pin_field.text.length() < 6:
-		error_label.text = "PIN must be 6 digits"
 		return
 	if PinLock.verify(pin_field.text):
 		_unlock()

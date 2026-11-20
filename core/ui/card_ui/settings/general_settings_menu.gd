@@ -22,6 +22,7 @@ var logger := Log.get_logger("GeneralSettings")
 @onready var update_button := $%UpdateButton
 @onready var themes_container := $%ThemeButtonContainer
 @onready var pin_toggle := $%PinToggle
+@onready var desktop_lock_toggle := $%DesktopLockToggle
 @onready var show_pin_toggle := $%ShowPinToggle
 @onready var set_pin_button := $%SetPinButton
 
@@ -136,9 +137,11 @@ func _ready() -> void:
 
 	# Configure the PIN lock controls
 	pin_toggle.button_pressed = PinLock.is_enabled()
+	desktop_lock_toggle.button_pressed = PinLock.desktop_lock_enabled()
 	show_pin_toggle.button_pressed = PinLock.show_pin()
 	_refresh_pin_buttons()
 	pin_toggle.toggled.connect(_on_pin_lock_toggled)
+	desktop_lock_toggle.toggled.connect(_on_desktop_lock_toggled)
 	show_pin_toggle.toggled.connect(_on_show_pin_toggled)
 	set_pin_button.pressed.connect(_open_pin_setup.bind(false))
 	remove_pin_button.pressed.connect(_open_pin_setup.bind(true))
@@ -280,6 +283,10 @@ func _on_pin_lock_toggled(toggled: bool) -> void:
 # Reacts to the "Show PIN digits" toggle.
 func _on_show_pin_toggled(toggled: bool) -> void:
 	PinLock.set_show_pin(toggled)
+
+
+func _on_desktop_lock_toggled(toggled: bool) -> void:
+	PinLock.set_desktop_lock_enabled(toggled)
 
 
 # --- Power management ---

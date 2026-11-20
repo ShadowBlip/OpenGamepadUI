@@ -240,6 +240,13 @@ text = "Require PIN on start and wake"
 separator_visible = false
 description = "Ask for the 6-digit PIN when the device boots or resumes from suspend"
 
+[node name="DesktopLockToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Require PIN when switching to desktop"
+separator_visible = false
+description = "Ask for the PIN before leaving gaming mode for the desktop session"
+
 [node name="ShowPinToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
 unique_name_in_owner = true
 layout_mode = 2
