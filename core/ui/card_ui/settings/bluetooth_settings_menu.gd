@@ -13,9 +13,18 @@ var logger := Log.get_logger("BluetoothMenu")
 
 @onready var enabled_toggle := $%EnableToggle as Toggle
 @onready var discover_toggle := $%DiscoverToggle as Toggle
+@onready var unpair_button := $%UnpairButton as CardButton
 @onready var tree := $%Tree as Tree
 @onready var container_avail := $%AvailableContainer as Control
 @onready var container_unavail := $%UnavailableContainer as Control
+
+## Device with a pairing attempt in flight, if any. The pairing_finished
+## signal fires on the device, not the menu, so this identifies whose result
+## is being handled.
+var _pairing_device: BluetoothDevice = null
+
+## Device with a connect attempt in flight, if any (see _pairing_device).
+var _pending_connect: BluetoothDevice = null
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
@@ -47,6 +56,7 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	enabled_toggle.toggled.connect(_on_enable)
 	discover_toggle.toggled.connect(_on_discover)
+	unpair_button.pressed.connect(_on_unpair_pressed)
 	tree.item_activated.connect(_on_item_activated)
 
 
@@ -253,14 +263,95 @@ func _on_device_updated(item: TreeItem) -> void:
 ## Invoked when the user selects a bluetooth device from the tree view
 func _on_item_activated() -> void:
 	var selected := tree.get_selected()
+	if selected == null:
+		return
 	var device := selected.get_metadata(0) as BluetoothDevice
-	
+	if device == null:
+		return
+
+	# Unpaired devices need to be paired first; trusting and connecting
+	# follow once pairing_finished reports success.
+	if not device.paired:
+		logger.info("Pairing with " + device.address)
+		_set_row_status(selected, "Pairing")
+		if not device.pairing_finished.is_connected(_on_pairing_finished):
+			device.pairing_finished.connect(_on_pairing_finished)
+		_pairing_device = device
+		device.pair_async()
+		return
+
 	# Disconnect if already connected
 	if device.connected:
-		selected.set_text(4, "Disconnecting")
+		_set_row_status(selected, "Disconnecting")
 		device.disconnect_from()
 		return
-	
+
 	# Try connecting to the device
-	selected.set_text(4, "Connecting")
-	device.connect_to()
+	_set_row_status(selected, "Connecting")
+	_connect_device(device)
+
+
+## Starts a non-blocking connect and watches for its result. Blocking would
+## freeze the whole UI: bluez can stall for a minute on devices that ignore
+## HID setup.
+func _connect_device(device: BluetoothDevice) -> void:
+	if not device.connect_finished.is_connected(_on_connect_finished):
+		device.connect_finished.connect(_on_connect_finished)
+	_pending_connect = device
+	device.connect_async()
+
+
+## Invoked when an asynchronous connect attempt finishes (see BluetoothDevice)
+func _on_connect_finished(success: bool, error: String) -> void:
+	var device := _pending_connect
+	_pending_connect = null
+	if device == null or success:
+		return
+	logger.error("Connecting to %s failed: %s" % [device.address, error])
+	var item := _item_for_device(device)
+	if item != null:
+		_set_row_status(item, "Failed")
+
+
+## Invoked when an asynchronous pairing attempt finishes (see BluetoothDevice)
+func _on_pairing_finished(success: bool, error: String) -> void:
+	var device := _pairing_device
+	_pairing_device = null
+	if device == null:
+		return
+	var item := _item_for_device(device)
+	if not success:
+		logger.error("Pairing with %s failed: %s" % [device.address, error])
+		if item != null:
+			_set_row_status(item, "Failed")
+		return
+	logger.info("Paired with " + device.address)
+	# A trusted device is what lets gamepads reconnect on their own.
+	device.trusted = true
+	_connect_device(device)
+
+
+## Invoked when the unpair button is pressed
+func _on_unpair_pressed() -> void:
+	var selected := tree.get_selected()
+	if selected == null:
+		return
+	var device := selected.get_metadata(0) as BluetoothDevice
+	if device == null or not device.paired:
+		return
+	logger.info("Unpairing " + device.address)
+	adapter.remove_device(device)
+
+
+## Shows transient status text in a device's tree row
+func _set_row_status(item: TreeItem, status: String) -> void:
+	item.set_text(4, status)
+	item.set_text_alignment(4, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Returns the tree item showing the given device, if any
+func _item_for_device(device: BluetoothDevice) -> TreeItem:
+	for item in tree_items.values():
+		if (item as TreeItem).get_metadata(0) == device:
+			return item
+	return null

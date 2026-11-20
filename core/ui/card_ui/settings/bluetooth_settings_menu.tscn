@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" uid="uid://shvyhrv5sx3v" path="res://core/systems/state/state_watcher.tscn" id="5_ivwga"]
 [ext_resource type="Resource" uid="uid://5r7ehi4t5mri" path="res://assets/state/states/settings_bluetooth.tres" id="6_2ogat"]
 [ext_resource type="Script" uid="uid://ohebcttenf0j" path="res://core/systems/input/focus_group_setter.gd" id="7_klxjh"]
+[ext_resource type="PackedScene" uid="uid://c71ayw7pcw6u6" path="res://core/ui/components/card_button.tscn" id="9_k3x7b"]
 
 [node name="BluetoothSettingsMenu" type="Control" unique_id=329312281]
 layout_mode = 3
@@ -112,3 +113,9 @@ columns = 5
 column_titles_visible = true
 hide_root = true
 select_mode = 1
+
+[node name="UnpairButton" parent="MarginContainer/ScrollContainer/AvailableContainer/VBoxContainer" instance=ExtResource("9_k3x7b")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Unpair Selected"
+click_focuses = false
