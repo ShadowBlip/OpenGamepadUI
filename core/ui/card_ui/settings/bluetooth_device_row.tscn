@@ -1,0 +1,64 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://core/ui/card_ui/settings/bluetooth_device_row.gd" id="1_row"]
+[ext_resource type="PackedScene" uid="uid://c71ayw7pcw6u6" path="res://core/ui/components/card_button.tscn" id="2_btn"]
+[ext_resource type="LabelSettings" uid="uid://bdx3xgfcaqhse" path="res://assets/label/title_label.tres" id="3_title"]
+[ext_resource type="LabelSettings" uid="uid://bv56n31s84bfn" path="res://assets/label/subheading_label.tres" id="4_sub"]
+
+[node name="BluetoothDeviceRow" type="PanelContainer"]
+mouse_filter = 2
+size_flags_horizontal = 3
+script = ExtResource("1_row")
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 10
+
+[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Icon" type="TextureRect" parent="MarginContainer/HBoxContainer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+size_flags_vertical = 4
+stretch_mode = 6
+
+[node name="InfoBox" type="VBoxContainer" parent="MarginContainer/HBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+
+[node name="NameLabel" type="Label" parent="MarginContainer/HBoxContainer/InfoBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Device"
+label_settings = ExtResource("3_title")
+
+[node name="StatusLabel" type="Label" parent="MarginContainer/HBoxContainer/InfoBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Not paired"
+label_settings = ExtResource("4_sub")
+
+[node name="PrimaryButton" parent="MarginContainer/HBoxContainer" instance=ExtResource("2_btn")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 56)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Connect"
+
+[node name="ForgetButton" parent="MarginContainer/HBoxContainer" instance=ExtResource("2_btn")]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(120, 56)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Forget"
