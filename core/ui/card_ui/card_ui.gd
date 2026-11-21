@@ -161,6 +161,10 @@ func _ready() -> void:
 	in_game_state.state_exited.connect(_on_game_state_exited)
 	in_game_state.state_removed.connect(_on_game_state_removed)
 
+	# Keep controller input ownership in sync with the top of the stack while
+	# a game is running: see _on_global_state_changed.
+	state_machine.state_changed.connect(_on_global_state_changed)
+
 	get_viewport().gui_focus_changed.connect(_on_focus_changed)
 	library_manager.reload_library()
 
@@ -268,6 +272,39 @@ func _on_game_state_removed() -> void:
 		state_machine.set_state([menu_state])
 	if not menu_state_machine.has_state(home_state):
 		menu_state_machine.set_state([home_state])
+
+
+## Re-asserts input ownership whenever the top of the global stack changes while
+## a game is running. Any menu or popup above the in-game state must own the
+## controllers (gamescope input focus plus full intercept), like raising a
+## window; the in-game state on top hands them back to the game. The dedicated
+## enter/exit handlers only fire when the in-game state itself changes, so a
+## popup clearing into a menu (or one menu replacing another) could otherwise
+## leave the game holding input under the visible overlay.
+func _on_global_state_changed(_from: State, to: State) -> void:
+	if not state_machine.has_state(in_game_state):
+		return
+	_set_overlay_input_focus(to != in_game_state)
+
+
+## Takes or releases all controller input for the overlay. The STEAM_INPUT_FOCUS
+## atom tells gamescope to route device input to our window; the intercept mode
+## tells InputPlumber to send pad events to us instead of the game. The atom is
+## set over the connection our window was discovered on, and the mode is applied
+## both globally and per composite device so one stale handle cannot silently
+## drop the request.
+func _set_overlay_input_focus(take: bool) -> void:
+	var mode := (
+		InputPlumberInstance.INTERCEPT_MODE_ALL if take
+		else InputPlumberInstance.INTERCEPT_MODE_PASS
+	)
+	input_plumber.set_intercept_mode(mode)
+	for device in input_plumber.get_composite_devices():
+		device.intercept_mode = mode
+	if not _xwayland_ogui or overlay_window_id <= 0:
+		return
+	if _xwayland_ogui.set_input_focus(overlay_window_id, 1 if take else 0) != OK:
+		logger.warn("Unable to set overlay STEAM_INPUT_FOCUS atom")
 
 
 # Sets the blur mode in gamescope
