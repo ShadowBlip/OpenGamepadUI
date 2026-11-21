@@ -235,5 +235,6 @@ nav:
   - ./VisibilityManager.md
   - ./WatchdogThread.md
   - ./WebsocketRPCClient.md
+  - ./WifiNetworkRow.md
   - ./WifiNetworkTree.md
   - ./Xdg.md

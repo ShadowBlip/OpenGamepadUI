@@ -13,7 +13,6 @@
 [ext_resource type="PackedScene" uid="uid://d1rjdfxxrdccf" path="res://core/ui/components/text_input.tscn" id="7_qx5i7"]
 [ext_resource type="PackedScene" uid="uid://b0cyl6fdqxevn" path="res://core/systems/input/scroller_joystick.tscn" id="9_v6vet"]
 [ext_resource type="PackedScene" uid="uid://d1qb7euwlu7bh" path="res://core/ui/components/toggle.tscn" id="11_y8h23"]
-[ext_resource type="Script" uid="uid://x73fslu084tv" path="res://core/ui/components/wifi_network_tree.gd" id="12_flshi"]
 [ext_resource type="PackedScene" uid="uid://c71ayw7pcw6u6" path="res://core/ui/components/card_button.tscn" id="13_p7bew"]
 [ext_resource type="PackedScene" uid="uid://cmjjyqx1pl23d" path="res://core/ui/components/text.tscn" id="13_wnqd6"]
 
@@ -57,7 +56,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="FocusGroup" parent="MarginContainer/VBoxContainer" unique_id=870648831 instance=ExtResource("2_8jmkq")]
+[node name="FocusGroup" parent="MarginContainer/VBoxContainer" unique_id=870648831 node_paths=PackedStringArray("focus_neighbor_bottom") instance=ExtResource("2_8jmkq")]
+focus_neighbor_bottom = NodePath("../NetworkList/FocusGroup")
 
 [node name="NoNetworkLabel" parent="MarginContainer/VBoxContainer" unique_id=165039353 instance=ExtResource("4_t7br0")]
 unique_name_in_owner = true
@@ -66,50 +66,19 @@ layout_mode = 2
 text = "Networking not available"
 horizontal_alignment = 1
 
-[node name="WirelessDisplayLabel" parent="MarginContainer/VBoxContainer" unique_id=961169131 instance=ExtResource("3_ddyy1")]
-layout_mode = 2
-text = "Wireless Network"
-
-[node name="HSeparator" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=780254460]
-layout_mode = 2
-
-[node name="WirelessEnableToggle" parent="MarginContainer/VBoxContainer" unique_id=1826176268 instance=ExtResource("11_y8h23")]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Enable Wireless"
-separator_visible = false
-button_pressed = true
-
-[node name="WifiLabel" parent="MarginContainer/VBoxContainer" unique_id=713233878 instance=ExtResource("4_t7br0")]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Visible Networks"
-
-[node name="WifiNetworkTree" type="Tree" parent="MarginContainer/VBoxContainer" unique_id=1728446539]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 300)
-layout_mode = 2
-script = ExtResource("12_flshi")
-
-[node name="Spacer" type="Control" parent="MarginContainer/VBoxContainer" unique_id=1644014429]
-custom_minimum_size = Vector2(0, 20)
-layout_mode = 2
-
-[node name="WiredLabel" parent="MarginContainer/VBoxContainer" unique_id=37516319 instance=ExtResource("3_ddyy1")]
-visible = false
-layout_mode = 2
-text = "Wired Network"
-
-[node name="HSeparator2" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=5550544]
-visible = false
-layout_mode = 2
-
 [node name="DetailsDisplayLabel" parent="MarginContainer/VBoxContainer" unique_id=314613157 instance=ExtResource("3_ddyy1")]
 layout_mode = 2
 text = "Connection Details"
 
 [node name="HSeparator3" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=1829509790]
 layout_mode = 2
+
+[node name="ConnectionStatusText" parent="MarginContainer/VBoxContainer" instance=ExtResource("13_wnqd6")]
+unique_name_in_owner = true
+layout_mode = 2
+title = "Status"
+description = ""
+text = "Not connected"
 
 [node name="IPAddressText" parent="MarginContainer/VBoxContainer" unique_id=1200645943 instance=ExtResource("13_wnqd6")]
 unique_name_in_owner = true
@@ -131,6 +100,31 @@ layout_mode = 2
 title = "Gateway"
 description = ""
 text = "0.0.0.0"
+
+[node name="WirelessDisplayLabel" parent="MarginContainer/VBoxContainer" unique_id=961169131 instance=ExtResource("3_ddyy1")]
+layout_mode = 2
+text = "Wireless Network"
+
+[node name="HSeparator" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=780254460]
+layout_mode = 2
+
+[node name="WirelessEnableToggle" parent="MarginContainer/VBoxContainer" unique_id=1826176268 instance=ExtResource("11_y8h23")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Enable Wireless"
+separator_visible = false
+button_pressed = true
+
+[node name="WifiLabel" parent="MarginContainer/VBoxContainer" unique_id=713233878 instance=ExtResource("4_t7br0")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Visible Networks"
+
+[node name="NetworkList" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FocusGroup" parent="MarginContainer/VBoxContainer/NetworkList" instance=ExtResource("2_8jmkq")]
 
 [node name="PopupContainer" type="CenterContainer" parent="MarginContainer" unique_id=621546853]
 unique_name_in_owner = true
@@ -163,6 +157,13 @@ secret = true
 [node name="WifiPasswordButton" parent="MarginContainer/PopupContainer/PanelContainer/MarginContainer/VBoxContainer" unique_id=1729707467 instance=ExtResource("13_p7bew")]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(0, 56)
 text = "Submit"
+
+[node name="WifiPasswordCancelButton" parent="MarginContainer/PopupContainer/PanelContainer/MarginContainer/VBoxContainer" instance=ExtResource("13_p7bew")]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 56)
+text = "Cancel"
 
 [node name="ScrollerJoystick" parent="." unique_id=417063279 instance=ExtResource("9_v6vet")]
