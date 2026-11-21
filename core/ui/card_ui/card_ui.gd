@@ -243,11 +243,7 @@ func _on_game_state_exited(to: State) -> void:
 	# If the in-game state still exists in the stack, set the blur state.
 	if state_machine.has_state(in_game_state):
 		panel.visible = false
-		# Only blur if the focused GFX app is set
-		if _xwayland_primary:
-			var should_blur := settings_manager.get_value("display", "enable_overlay_blur", false) as bool
-			if should_blur and _xwayland_primary.get_focused_app_gfx() != gamescope.OVERLAY_GAME_ID:
-				_set_blur(GamescopeXWayland.BLUR_MODE_ALWAYS)
+		_apply_overlay_blur()
 
 	else:
 		_on_game_state_removed()
@@ -284,7 +280,34 @@ func _on_game_state_removed() -> void:
 func _on_global_state_changed(_from: State, to: State) -> void:
 	if not state_machine.has_state(in_game_state):
 		return
-	_set_overlay_input_focus(to != in_game_state)
+	var take := to != in_game_state
+	_set_overlay_input_focus(take)
+	if take:
+		_apply_overlay_blur()
+		# Menus that rewrite the input device's target devices (gamepad settings)
+		# cause InputPlumber to re-create the emulated gamepad, and gamescope
+		# hands input back to the game when the new pad shows up. Re-assert
+		# ownership after the device churn settles.
+		_schedule_focus_reassert(0.4)
+		_schedule_focus_reassert(1.5)
+
+
+## Schedules one deferred check that the overlay still owns input.
+func _schedule_focus_reassert(delay: float) -> void:
+	var timer := get_tree().create_timer(delay)
+	timer.timeout.connect(_on_reassert_focus_timer)
+
+
+func _on_reassert_focus_timer() -> void:
+	if not state_machine.has_state(in_game_state):
+		return
+	if state_machine.current_state() == in_game_state:
+		return
+	# The on-screen keyboard intentionally leaves input focus alone.
+	if state_machine.current_state() == popup_state:
+		if popup_state_machine.current_state() == osk_state:
+			return
+	_set_overlay_input_focus(true)
 
 
 ## Takes or releases all controller input for the overlay. The STEAM_INPUT_FOCUS
@@ -301,16 +324,34 @@ func _set_overlay_input_focus(take: bool) -> void:
 	input_plumber.set_intercept_mode(mode)
 	for device in input_plumber.get_composite_devices():
 		device.intercept_mode = mode
+	logger.info("Overlay input focus requested: " + str(take))
 	if not _xwayland_ogui or overlay_window_id <= 0:
+		logger.warn("Overlay input focus skipped: no xwayland or window id")
 		return
 	if _xwayland_ogui.set_input_focus(overlay_window_id, 1 if take else 0) != OK:
 		logger.warn("Unable to set overlay STEAM_INPUT_FOCUS atom")
+
+
+## Blurs the running game behind the overlay, if the user enabled it. The
+## focused-app check prevents blurring when the overlay itself is the GFX app.
+func _apply_overlay_blur() -> void:
+	var should_blur := settings_manager.get_value("display", "enable_overlay_blur", true) as bool
+	if not should_blur or not _xwayland_primary:
+		logger.info("Overlay blur skipped: enabled=" + str(should_blur))
+		return
+	var gfx := _xwayland_primary.get_focused_app_gfx()
+	logger.info("Overlay blur check: focused gfx=" + str(gfx) + " overlay=" + str(gamescope.OVERLAY_GAME_ID))
+	if gfx != gamescope.OVERLAY_GAME_ID:
+		_set_blur(GamescopeXWayland.BLUR_MODE_ALWAYS)
+		# Gamescope's default radius is faint; go stronger so menus stay readable
+		_xwayland_primary.blur_radius = 25
 
 
 # Sets the blur mode in gamescope
 func _set_blur(mode: int) -> void:
 	if not _xwayland_primary:
 		return
+	logger.info("Setting gamescope blur mode to: " + str(mode))
 	# Sometimes setting this may fail when Steam closes. Retry several times.
 	for try in range(10):
 		if _xwayland_primary:
