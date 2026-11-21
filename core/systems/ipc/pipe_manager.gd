@@ -16,6 +16,7 @@ signal line_written(line: String)
 
 var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
 var library_manager := load("res://core/global/library_manager.tres") as LibraryManager
+var notification_manager := load("res://core/global/notification_manager.tres") as NotificationManager
 var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
 
 var pipe: FifoReader
@@ -95,6 +96,17 @@ func _handle_uri_request(uri: String) -> void:
 	match cmd:
 		"run":
 			_handle_run_cmd(parts)
+		"notify":
+			_handle_notify_cmd(parts)
+
+
+## Shows the rest of the URI as a notification: gui://notify/<message>
+func _handle_notify_cmd(args: Array[String]) -> void:
+	if args.is_empty():
+		logger.debug("No message found in notify URI")
+		return
+	var notify := Notification.new("/".join(args))
+	notification_manager.show(notify)
 
 
 func _handle_run_cmd(args: Array[String]) -> void:
