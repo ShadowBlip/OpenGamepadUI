@@ -154,6 +154,12 @@ func _ready() -> void:
 			state_machine.push_state(popup_state)
 		else:
 			state_machine.remove_state(popup_state)
+		# Keep the blur in sync with the popup stack: the on-screen keyboard
+		# needs the game behind it sharp to type into. Only while a menu or
+		# popup still covers the game; back in-game the enter handler turns
+		# the blur off itself.
+		if state_machine.has_state(in_game_state) and state_machine.current_state() != in_game_state:
+			_apply_overlay_blur.call_deferred()
 	popup_state_machine.state_changed.connect(on_popup_state_changed)
 
 	# Show/hide the overlay when we enter/exit the in-game state
@@ -335,6 +341,11 @@ func _set_overlay_input_focus(take: bool) -> void:
 ## Blurs the running game behind the overlay, if the user enabled it. The
 ## focused-app check prevents blurring when the overlay itself is the GFX app.
 func _apply_overlay_blur() -> void:
+	# Typing with the on-screen keyboard requires seeing clearly what is
+	# being typed into: keep the game sharp while it is up.
+	if popup_state_machine.current_state() == osk_state:
+		_set_blur(GamescopeXWayland.BLUR_MODE_OFF)
+		return
 	var should_blur := settings_manager.get_value("display", "enable_overlay_blur", true) as bool
 	if not should_blur or not _xwayland_primary:
 		logger.info("Overlay blur skipped: enabled=" + str(should_blur))
