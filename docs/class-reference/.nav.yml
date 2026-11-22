@@ -7,6 +7,7 @@ nav:
   - ./AppLifecycleHook.md
   - ./AudioManager.md
   - ./BackInputHandler.md
+  - ./BatteryChargeMenu.md
   - ./BehaviorNode.md
   - ./Bitwise.md
   - ./BlockDevice.md
@@ -26,6 +27,7 @@ nav:
   - ./CardInputIconButton.md
   - ./CardMappingButton.md
   - ./CardMappingButtonGroup.md
+  - ./ChargeLimitClient.md
   - ./Command.md
   - ./ComponentTextInput.md
   - ./CompositeDevice.md

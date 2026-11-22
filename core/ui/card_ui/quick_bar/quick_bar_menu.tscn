@@ -31,6 +31,7 @@
 [ext_resource type="PackedScene" uid="uid://dycb7m0oj13ly" path="res://core/ui/card_ui/quick_bar/performance_card.tscn" id="21_uw510"]
 [ext_resource type="PackedScene" path="res://core/ui/card_ui/quick_bar/controller_lighting_card.tscn" id="22_lghtc"]
 
+
 [node name="QuickBarMenu" type="Control" groups=["quick-bar"]]
 z_index = 20
 layout_mode = 3
@@ -240,3 +241,4 @@ layout_mode = 2
 [node name="ControllerLightingCard" parent="MarginContainer/PanelContainer/MarginContainer/VBoxContainer/ScrollContainer/Viewport" instance=ExtResource("22_lghtc")]
 unique_name_in_owner = true
 layout_mode = 2
+
