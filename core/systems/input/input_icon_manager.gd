@@ -81,7 +81,10 @@ var _special_actions := {
 	"ogui_osk": {
 		InputType.GAMEPAD: {
 			"paths": ["joypad/keyboard"],
-			"fallback": ["joypad/guide", "joypad/b"],
+			# InputManager triggers the OSK on ogui_north, which is bound to
+			# joypad button 2 (the left-position button: X on Xbox, Square on
+			# PlayStation layouts), not to B.
+			"fallback": ["joypad/guide", "joypad/x"],
 		},
 		InputType.KEYBOARD_MOUSE: {
 			"paths": ["key/alt", "key/4"],
