@@ -45,6 +45,7 @@ script = ExtResource("8_l6mey")
 text = "Accept"
 path = "ui_accept"
 text_right = true
+tap_action = "ui_accept"
 
 [node name="BackIcon" type="HBoxContainer" parent="MarginContainer/HBoxContainer/HBoxContainer"]
 layout_mode = 2
@@ -52,6 +53,7 @@ script = ExtResource("8_l6mey")
 text = "Back"
 path = "ogui_east"
 text_right = true
+tap_action = "ogui_east"
 
 [node name="VBoxContainer" type="HBoxContainer" parent="MarginContainer/HBoxContainer"]
 layout_mode = 2
