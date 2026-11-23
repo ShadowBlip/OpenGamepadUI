@@ -50,6 +50,10 @@ enum MODE_SHIFT {
 @export var y_backspace_enabled := true
 var _mode_shift: MODE_SHIFT = MODE_SHIFT.OFF
 var _last_input_focus: int
+# Whether this keyboard is logically open. Visibility is driven by the
+# opened/closed signals, so the flag keeps closes idempotent when an explicit
+# close and the osk_state removal race each other.
+var _is_open := false
 # Whether key buttons advertise their joypad glyph instead of their shortcut
 # icon (see set_joypad_glyphs_visible).
 var _joypad_glyphs_visible := false
@@ -69,6 +73,11 @@ func _ready() -> void:
 		return
 	instance.keyboard_opened.connect(open)
 	instance.keyboard_closed.connect(close)
+	# Another popup (e.g. the quick bar opened by guide or its meta-key
+	# equivalent) can replace the osk_state without closing the keyboard.
+	# Treat the state going away as a close so the keyboard can never linger
+	# on screen as a ghost that is visible but no longer owns input focus.
+	osk_state.state_removed.connect(close)
 	# Keep the key glyphs pointing at the mapping of the controller in use.
 	input_icons.input_type_changed.connect(_refresh_key_icons)
 	populate_keyboard()
@@ -194,6 +203,7 @@ func _nearest_neighbor(idx: int, from_size: int, to_size: int) -> int:
 # Opens the OSK with the given context. The keyboard context determines where
 # keyboard inputs should go, and how to handle submits.
 func open() -> void:
+	_is_open = true
 	# Grab focus on the first key in the first row. This is deferred and
 	# visibility-checked: every keyboard in the tree shares the global
 	# keyboard instance and receives "opened", so a keyboard that is not
@@ -249,6 +259,12 @@ func _grab_first_key_focus() -> void:
 
 # Closes the OSK
 func close() -> void:
+	# Idempotent: close() removes the osk_state below, and the state's
+	# state_removed signal routes back here. Only the first caller acts.
+	if not _is_open:
+		return
+	_is_open = false
+
 	# Remove the OSK state
 	popup_state_machine.remove_state(osk_state)
 
