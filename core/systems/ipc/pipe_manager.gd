@@ -10,7 +10,14 @@ class_name PipeManager
 ## which can be used to react in different ways. Supported commands are:[br]
 ##   - [code]ogui://run/<game name>[/code]: launch a library game[br]
 ##   - [code]ogui://notify/<message>[/code]: show a notification[br]
-##   - [code]ogui://ui/<menu|quick|osk>[/code]: toggle a UI popup[br][br]
+##   - [code]ogui://ui/<menu|quick|osk>[/code]: toggle a UI popup[br]
+##   - [code]ogui://lock[/code]: show the PIN lock screen[br]
+##   - [code]ogui://unlock/<pin>[/code]: unlock with the given PIN[br][br]
+##
+## While the device is PIN locked every command except [code]notify[/code],
+## [code]lock[/code] and [code]unlock[/code] is refused. The PIN passed to
+## [code]unlock[/code] is never logged and wrong attempts start the same
+## escalating lockouts as the on-screen keypad.
 ##
 ## The pipe is created with owner-only permissions inside the user's private
 ## runtime directory, so only the user running OpenGamepadUI can send commands.
@@ -38,6 +45,10 @@ var main_menu_state := preload("res://assets/state/states/main_menu.tres") as St
 var quick_bar_state := preload("res://assets/state/states/quick_bar_menu.tres") as State
 var osk_state := preload("res://assets/state/states/osk.tres") as State
 var popup_state := preload("res://assets/state/states/popup.tres") as State
+## State machine holding the card UI menus, including the PIN lock screen.
+var menu_state_machine := load("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+## The PIN lock screen state; present on [menu_state_machine] while locked.
+var pin_lock_state := load("res://assets/state/states/pin_lock.tres") as State
 
 var pipe: FifoReader
 var pipe_path: String
@@ -101,7 +112,11 @@ func get_uid() -> int:
 func _on_line_written(line: String) -> void:
 	if line.is_empty():
 		return
-	logger.debug("Received piped message:", line)
+	# Keep PINs passed to ogui://unlock out of the session log.
+	if line.begins_with(URI_PREFIX + "unlock"):
+		logger.debug("Received piped message:", URI_PREFIX + "unlock/***")
+	else:
+		logger.debug("Received piped message:", line)
 	line_written.emit(line)
 
 	# Check to see if the message is an ogui URI
@@ -117,6 +132,15 @@ func _handle_uri_request(uri: String) -> void:
 		return
 	var cmd := parts.pop_front() as String
 	logger.info("Received URI command:", cmd)
+
+	# Anything that can start an app or open a menu is refused while the
+	# device is PIN locked. Notifications stay available so a script can
+	# explain why nothing happened, and lock/unlock implement their own
+	# checks (unlock verifies the PIN against the stored hash).
+	if cmd not in ["notify", "lock", "unlock"] and PinLock.is_locked():
+		logger.warn("Device is locked, ignoring URI command: " + cmd)
+		return
+
 	match cmd:
 		"run":
 			_handle_run_cmd(parts)
@@ -124,6 +148,10 @@ func _handle_uri_request(uri: String) -> void:
 			_handle_notify_cmd(parts)
 		"ui":
 			_handle_ui_cmd(parts)
+		"lock":
+			_handle_lock_cmd()
+		"unlock":
+			_handle_unlock_cmd(parts)
 
 
 ## Toggles a UI popup based on the rest of the URI: ogui://ui/<menu|quick|osk>
@@ -190,6 +218,40 @@ func _handle_notify_cmd(args: Array[String]) -> void:
 		return
 	var notify := Notification.new("/".join(args))
 	notification_manager.show(notify)
+
+
+## Raises the PIN lock screen: ogui://lock. Only works while a PIN lock is
+## configured; use the settings menu to enable one.
+func _handle_lock_cmd() -> void:
+	if not PinLock.is_enabled():
+		logger.warn("Ignoring lock command: PIN lock is not enabled")
+		return
+	PinLock.lock_now()
+
+
+## Unlocks the device with the PIN from the URI: ogui://unlock/<pin>. The
+## PIN is checked against the stored hash and never logged; wrong attempts
+## trigger the same escalating lockouts as the on-screen keypad.
+func _handle_unlock_cmd(args: Array[String]) -> void:
+	if not PinLock.is_locked():
+		logger.debug("Ignoring unlock command: device is not locked")
+		return
+	if args.is_empty() or args[0].is_empty():
+		logger.warn("No PIN found in unlock URI")
+		return
+	if PinLock.is_locked_out():
+		logger.warn("Ignoring unlock command: PIN entry is in lockout")
+		return
+
+	if not PinLock.verify(args[0]):
+		var locked_for := PinLock.register_failure()
+		logger.warn("Wrong PIN in unlock URI, lockout=%d s" % locked_for)
+		return
+
+	PinLock.note_unlocked()
+	PinLock.reset_failures()
+	menu_state_machine.remove_state(pin_lock_state)
+	logger.info("Device unlocked via pipe command")
 
 
 func _handle_run_cmd(args: Array[String]) -> void:

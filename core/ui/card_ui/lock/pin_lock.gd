@@ -38,6 +38,12 @@ const PIN_BACK_ACTION := "ogui_east"
 ## Consecutive wrong PINs accepted before lockouts start.
 const FREE_ATTEMPTS := 3
 
+## True from process start until the session is first unlocked with a
+## correct PIN (or the lock is configured away). Covers the boot window
+## where the pipe and other entry points are already live but the card UI
+## has not pushed the lock screen yet.
+static var _boot_lock_pending := true
+
 ## Lockout durations in minutes. The first wrong PIN past FREE_ATTEMPTS locks
 ## for the first entry and every wrong PIN after that escalates to the next
 ## one; the last entry (an hour) repeats from then on. Attempts are blocked
@@ -74,6 +80,25 @@ static func _launch_sleep_guard() -> void:
 static func is_enabled() -> bool:
 	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
 	return settings.get_value(SECTION, "enabled", false)
+
+
+## Returns whether the lock screen is currently displayed, i.e. the device
+## is locked. Menu, launcher and pipe entry points check this to keep the
+## lock from being bypassed. A session that starts with the lock enabled
+## counts as locked from process start, before the lock screen itself is
+## on the stack, so nothing can launch during the startup gap.
+static func is_locked() -> bool:
+	if _boot_lock_pending and is_enabled():
+		return true
+	var state_machine := load("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+	var lock_state := load("res://assets/state/states/pin_lock.tres") as State
+	return state_machine.has_state(lock_state)
+
+
+## Marks the session as unlocked. Every path that dismisses the lock screen
+## after a correct PIN must call this.
+static func note_unlocked() -> void:
+	_boot_lock_pending = false
 
 
 ## Returns whether the lock screen shows typed PIN digits instead of masking
@@ -154,13 +179,17 @@ static func clear_pin() -> void:
 	settings.set_value(SECTION, "enabled", false)
 	settings.erase_section_key(SECTION, "salt")
 	settings.erase_section_key(SECTION, "hash")
+	note_unlocked()
 	reset_failures()
 
 
-## Enables or disables the lock without changing the stored code.
+## Enables or disables the lock without changing the stored code. Changing
+## the setting from within the (necessarily unlocked) settings UI also
+## settles the startup lock assumption.
 static func set_enabled(enabled: bool) -> void:
 	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
 	settings.set_value(SECTION, "enabled", enabled)
+	note_unlocked()
 
 
 ## Returns whether the given code matches the stored PIN hash.

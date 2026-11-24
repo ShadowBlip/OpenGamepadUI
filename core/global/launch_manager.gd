@@ -214,6 +214,13 @@ func setup(input_manager: InputManager):
 ## Launches the given application and switches to the in-game state. Returns a
 ## [RunningApp] instance of the application.
 func launch(app: LibraryLaunchItem) -> RunningApp:
+	# Starting an app would replace the PIN lock screen with the game, so
+	# nothing launches while the lock is displayed. Every launch path
+	# (library UI, recents, favorites, pipe commands) flows through here.
+	if PinLock.is_locked():
+		logger.warn("Device is locked, refusing to launch: " + app.name)
+		return null
+
 	# Create a running app from the launch item
 	var running_app := _launch(app)
 
