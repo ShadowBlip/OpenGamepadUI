@@ -177,7 +177,8 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventScreenTouch:
 		return
 	var touch := event as InputEventScreenTouch
-	if touch.pressed and is_visible_in_tree() and get_global_rect().has_point(touch.position):
+	if touch.pressed and is_visible_in_tree() and get_global_rect().has_point(touch.position) \
+			and not _covered_by_keyboard(touch.position):
 		_tap_down = true
 		_send_tap_action(true)
 		get_viewport().set_input_as_handled()
@@ -185,6 +186,23 @@ func _input(event: InputEvent) -> void:
 		_tap_down = false
 		_send_tap_action(false)
 		get_viewport().set_input_as_handled()
+
+
+## Whether the given point is covered by the visible panel of an on-screen
+## keyboard. The keyboard renders above this control but cannot consume the
+## raw touch events watched here, so a tap on it must not activate the hint
+## underneath.
+func _covered_by_keyboard(point: Vector2) -> bool:
+	for node in get_tree().get_nodes_in_group("osk"):
+		var keyboard := node as Control
+		if keyboard == null or not keyboard.is_visible_in_tree():
+			continue
+		var panel := keyboard.get_node_or_null("MarginContainer/PanelContainer") as Control
+		if panel == null:
+			continue
+		if panel.get_global_rect().has_point(point):
+			return true
+	return false
 
 
 ## Sends the tap action as a synthetic input event, exactly like the input
