@@ -185,6 +185,20 @@ func populate_keyboard() -> void:
 
 	_refresh_key_icons()
 	instance.keyboard_populated.emit()
+	_add_hide_button()
+
+
+# Adds the button that hides the keyboard, above the keys. It is rebuilt with
+# the layout because populate_keyboard() frees every child of the container.
+# Keyboards that must stay on screen, like the PIN entry keypad, get none.
+func _add_hide_button() -> void:
+	var button := Button.new()
+	button.text = "Hide keyboard"
+	button.visible = closable
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	button.pressed.connect(close)
+	rows_container.add_child(button)
+	rows_container.move_child(button, 0)
 
 
 
@@ -250,11 +264,12 @@ func _grab_first_key_focus() -> void:
 		return
 	for r in rows_container.get_children():
 		var row := r as HBoxContainer
+		if row == null:
+			continue
 		for k in row.get_children():
 			var key := k as Button
 			key.grab_focus()
-			break
-		break
+			return
 
 
 # Closes the OSK
@@ -335,8 +350,12 @@ func set_focus_highlight_visible(show_highlight: bool) -> void:
 # Every key button of the populated keyboard, in layout order.
 func _all_keys() -> Array[Button]:
 	var buttons: Array[Button] = []
+	# The hide button lives in the rows container too but is not a key row.
 	for row in rows_container.get_children():
-		for child in (row as HBoxContainer).get_children():
+		var hbox := row as HBoxContainer
+		if hbox == null:
+			continue
+		for child in hbox.get_children():
 			buttons.append(child as Button)
 	return buttons
 
