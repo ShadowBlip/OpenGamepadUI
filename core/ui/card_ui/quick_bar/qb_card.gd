@@ -162,8 +162,10 @@ func _on_unfocus() -> void:
 
 
 func _on_focus_change(focused: Control) -> void:
-	# Don't do anything if the focused node is a child
-	if self.is_ancestor_of(focused):
+	# Don't do anything if the focused node is this card itself or one of its
+	# children. Click focus from touch input can land on the card, which must
+	# not be treated as the focus leaving the card.
+	if focused == self or self.is_ancestor_of(focused):
 		return
 
 	# If the focus owner is a child of an on-screen keyboard, don't do anything
@@ -206,7 +208,26 @@ func _gui_input(event: InputEvent) -> void:
 		button_down.emit()
 		pressed.emit()
 	else:
+		# Controls inside the content like switches and sliders report their
+		# value change but leave the release unhandled, and touch releases
+		# reach this card even when a child control handled the press.
+		# Toggling on those releases makes a single tap on a control both
+		# change its value and collapse the card, so releases inside the
+		# content must not toggle it.
+		if event is InputEventMouseButton and _release_inside_content(event):
+			return
 		button_up.emit()
+
+
+# Whether the given release event happened inside the card's expanded content
+# rather than on the card's header or empty space. The event position is
+# converted with the canvas transform because the quick bar renders inside a
+# transformed canvas, where gui_find_control() cannot resolve controls.
+func _release_inside_content(event: InputEventMouseButton) -> bool:
+	if content_container == null or not content_container.visible:
+		return false
+	var point := content_container.make_canvas_position_local(event.global_position)
+	return content_container.get_rect().has_point(point)
 
 
 func _input(event: InputEvent) -> void:
