@@ -236,8 +236,13 @@ func _on_game_state_entered(_from: State) -> void:
 			continue
 		(child as Control).visible = false
 
-	# Clear all menu states
+	# Clear all menu states. An active PIN lock survives the clear: the lock
+	# closes the on-screen keyboard when it is raised, and dismissing that
+	# popup re-enters this handler, which must not then pop the lock itself.
+	var lock_was_up := menu_state_machine.has_state(pin_lock_state)
 	menu_state_machine.clear_states()
+	if lock_was_up:
+		menu_state_machine.push_state(pin_lock_state)
 
 
 ## Invoked when the in-game state is exited
