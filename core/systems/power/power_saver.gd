@@ -17,6 +17,8 @@ var display := load("res://core/global/display_manager.tres") as DisplayManager
 var settings := load("res://core/global/settings_manager.tres") as SettingsManager
 var power_manager := load("res://core/systems/power/power_manager.tres") as UPowerInstance
 var gamescope := load("res://core/systems/gamescope/gamescope.tres") as GamescopeInstance
+var state_machine := load("res://assets/state/state_machines/global_state_machine.tres") as StateMachine
+var in_game_state := load("res://assets/state/states/in_game.tres") as State
 
 var dim_after_inactivity_mins := 5
 var dim_percent := 10
@@ -85,6 +87,10 @@ func _rearm(timer: Timer, enabled: bool, minutes: int) -> void:
 
 
 func _on_dim_timer_timeout() -> void:
+	if _game_running():
+		# Postpone: inactivity cannot be measured while a game has focus.
+		_rearm(dim_timer, supports_brightness, dim_after_inactivity_mins)
+		return
 	# If dimming is disabled when charging, check the battery state
 	if has_battery and display_device and not dim_when_charging:
 		var status := display_device.state
@@ -114,11 +120,30 @@ func _on_dim_timer_timeout() -> void:
 func _on_lock_timer_timeout() -> void:
 	if not PinLock.is_enabled():
 		return
+	if _game_running():
+		# Postpone: inactivity cannot be measured while a game has focus.
+		_rearm(lock_timer, true, lock_after_inactivity_mins)
+		return
 	logger.info("Locking due to inactivity")
 	PinLock.lock_now()
 
 
+# Whether the fullscreen game state itself is current. While the game has
+# input focus the launcher observes no input at all: game events are routed
+# to the game window only, and not every gamescope build publishes the input
+# counter atom the gamescope check relies on. Inactivity cannot be
+# distinguished from gameplay, so the timers hold. With a launcher menu or
+# popup on top of the game, input flows to the launcher again and the timers
+# behave normally.
+func _game_running() -> bool:
+	return state_machine.current_state() == in_game_state
+
+
 func _on_suspend_timer_timeout() -> void:
+	if _game_running():
+		# Postpone: inactivity cannot be measured while a game has focus.
+		_rearm(suspend_timer, true, suspend_after_inactivity_mins)
+		return
 	# If suspend is disabled when charging, check the battery state
 	if has_battery and display_device and not suspend_when_charging:
 		var status := display_device.state
