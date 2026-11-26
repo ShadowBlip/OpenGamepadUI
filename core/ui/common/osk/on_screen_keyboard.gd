@@ -152,6 +152,9 @@ func populate_keyboard() -> void:
 			button_rows[idx].append(button)
 		idx += 1
 		
+	# Add the hide button before wiring focus so the top row can point at it.
+	var hide_button := _add_hide_button()
+
 	# Loop through all created buttons and setup focus
 	for y in range(button_rows.size()):
 		for x in range(button_rows[y].size()):
@@ -162,9 +165,12 @@ func populate_keyboard() -> void:
 			button.focus_neighbor_left = (row[x-1] as Button).get_path()
 
 			# UP
-			var row_above := button_rows[y-1]
-			var top := _nearest_neighbor(x, row.size(), row_above.size())
-			button.focus_neighbor_top = (row_above[top] as Button).get_path()
+			if y == 0 and hide_button:
+				button.focus_neighbor_top = hide_button.get_path()
+			else:
+				var row_above := button_rows[y-1]
+				var top := _nearest_neighbor(x, row.size(), row_above.size())
+				button.focus_neighbor_top = (row_above[top] as Button).get_path()
 
 			# RIGHT
 			var right := x+1
@@ -183,22 +189,38 @@ func populate_keyboard() -> void:
 			button.focus_next = button.focus_neighbor_right
 			button.focus_previous = button.focus_neighbor_left
 
+	# The hide button sits above the top row, right-aligned: down and left
+	# land on the key under it, up and right dead-end on itself so focus
+	# cannot escape to the controls behind the keyboard.
+	if hide_button and not button_rows.is_empty() and not button_rows[0].is_empty():
+		var top_row: Array = button_rows[0]
+		var below := top_row[top_row.size() - 1] as Button
+		hide_button.focus_neighbor_bottom = below.get_path()
+		hide_button.focus_neighbor_left = below.get_path()
+		hide_button.focus_neighbor_top = hide_button.get_path()
+		hide_button.focus_neighbor_right = hide_button.get_path()
+
 	_refresh_key_icons()
 	instance.keyboard_populated.emit()
-	_add_hide_button()
 
 
 # Adds the button that hides the keyboard, above the keys. It is rebuilt with
 # the layout because populate_keyboard() frees every child of the container.
 # Keyboards that must stay on screen, like the PIN entry keypad, get none.
-func _add_hide_button() -> void:
+func _add_hide_button() -> Button:
+	if not closable:
+		return null
 	var button := Button.new()
 	button.text = "Hide keyboard"
-	button.visible = closable
 	button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	button.pressed.connect(close)
+	# Close through the keyboard instance like the B button does: that path
+	# also returns focus to the target field. OSK.close() alone would leave
+	# the target with FOCUS_NONE and focus stranded on this (now hidden)
+	# button, so nothing could open the keyboard again.
+	button.pressed.connect(instance.close)
 	rows_container.add_child(button)
 	rows_container.move_child(button, 0)
+	return button
 
 
 
