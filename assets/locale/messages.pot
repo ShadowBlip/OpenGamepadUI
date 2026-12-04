@@ -291,6 +291,9 @@ msgstr ""
 msgid "Azerbaijani"
 msgstr ""
 
+msgid "Polish"
+msgstr ""
+
 msgid "Theme"
 msgstr ""
 

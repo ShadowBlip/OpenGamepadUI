@@ -1,0 +1,635 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Open Gamepad UI\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: Polish\n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+# LANGUAGE translation for OpenGamepadUI
+#
+# William Edwards <shadowapex@gmail.com>, 2023.
+#
+msgid "PROJECT DESCRIPTION"
+msgstr ""
+"Project-Id-Version: Open Gamepad UI\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8-bit\n"
+
+# Main Menu Messages
+msgid "Home"
+msgstr "Główna"
+
+msgid "Library"
+msgstr "Biblioteka"
+
+msgid "Settings"
+msgstr "Ustawienia"
+
+msgid "Power"
+msgstr "Zasilanie"
+
+# General messages
+msgid "Accept"
+msgstr "Akceptuj"
+
+msgid "Back"
+msgstr "Wstecz"
+
+msgid "Cancel"
+msgstr "Anuluj"
+
+msgid "Exit"
+msgstr "Wyjdź"
+
+msgid "Submit"
+msgstr "Zatwierdź"
+
+msgid "Quick Bar Menu"
+msgstr "Szybki pasek"
+
+# Help Menu Messages
+msgid "Help"
+msgstr "Pomoc"
+
+msgid "Menu Shortcuts"
+msgstr "Skróty menu"
+
+msgid "Open Main Menu"
+msgstr "Otwórz menu główne"
+
+msgid "Open Quick Bar Menu"
+msgstr "Otwórz szybki pasek"
+
+msgid "Open On-Screen Keyboard"
+msgstr "Otwórz klawiaturę ekranową"
+
+msgid "Scroll container"
+msgstr "Przewijanie"
+
+msgid "Switch to left tab"
+msgstr "Przełącz na lewą kartę"
+
+msgid "Switch to right tab"
+msgstr "Przełącz na prawą kartę"
+
+msgid "On-Screen Keyboard Shortcuts"
+msgstr "Skróty klawiatury ekranowej"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Close keyboard"
+msgstr "Zamknij klawiaturę"
+
+msgid "Toggle Shift"
+msgstr "Przełącz Shift"
+
+msgid "Enter"
+msgstr "Enter"
+
+msgid "Steam Deck"
+msgstr "Steam Deck"
+
+msgid "Global"
+msgstr "Globalny"
+
+msgid "Unable to save gamepad profile"
+msgstr "Nie można zapisać profilu kontrolera"
+
+msgid "Failed to save gamepad profile"
+msgstr "Nie udało się zapisać profilu kontrolera"
+
+msgid "Gamepad profile saved"
+msgstr "Zapisano profil kontrolera"
+
+msgid "Play Now"
+msgstr "Graj"
+
+msgid "Install"
+msgstr "Zainstaluj"
+
+msgid "Resume"
+msgstr "Wznów"
+
+msgid "Queued"
+msgstr "W kolejce"
+
+msgid "Installing"
+msgstr "Instalowanie"
+
+msgid "Quick Access Menu"
+msgstr "Menu szybkiego dostępu"
+
+msgid "Game Name"
+msgstr "Nazwa gry"
+
+# Game Launch Settings Menu
+msgid "Launch"
+msgstr "Uruchamianie"
+
+msgid "Boxart"
+msgstr "Grafiki"
+
+msgid "Launch Provider"
+msgstr "Dostawca uruchamiania"
+
+msgid "Library provider to launch this game with"
+msgstr "Dostawca biblioteki używany do uruchomienia tej gry"
+
+msgid "Launch Settings"
+msgstr "Ustawienia uruchamiania"
+
+msgid "Command"
+msgstr "Polecenie"
+
+msgid "Command to use to launch the game"
+msgstr "Polecenie używane do uruchomienia gry"
+
+msgid "Arguments"
+msgstr "Argumenty"
+
+msgid "Command-line arguments to pass to the game"
+msgstr "Argumenty wiersza poleceń przekazywane do gry"
+
+msgid "Launch Directory"
+msgstr "Katalog roboczy"
+
+msgid "Directory to launch the game from"
+msgstr "Katalog, z którego gra zostanie uruchomiona"
+
+msgid "Environment Variables"
+msgstr "Zmienne środowiskowe"
+
+msgid "Environment variables to use when launching the game"
+msgstr "Zmienne środowiskowe używane podczas uruchamiania gry"
+
+msgid "Sandbox Settings"
+msgstr "Ustawienia piaskownicy"
+
+msgid "Use sandboxing"
+msgstr "Użyj piaskownicy"
+
+msgid "Launch the game in a sandbox"
+msgstr "Uruchom grę w izolowanym środowisku (piaskownicy)"
+
+# Boxart Settings Menu
+msgid "Boxart Provider"
+msgstr "Dostawca grafik"
+
+msgid "Provider to fetch artwork for this game"
+msgstr "Dostawca pobierający grafiki dla tej gry"
+
+msgid "Images"
+msgstr "Obrazy"
+
+msgid "Banner"
+msgstr "Baner"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Grids"
+msgstr "Okładki"
+
+# Game library menu
+msgid "Hidden in library"
+msgstr "Ukryta w bibliotece"
+
+msgid "Prevent this item from showing up in your library"
+msgstr "Ukryj tę pozycję w bibliotece gier"
+
+# Settings Menu
+msgid "General"
+msgstr "Ogólne"
+
+msgid "Display"
+msgstr "Wyświetlacz"
+
+msgid "Network"
+msgstr "Sieć"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "Plugins"
+msgstr "Wtyczki"
+
+msgid "Disks"
+msgstr "Dyski"
+
+msgid "Plugin Store"
+msgstr "Sklep z wtyczkami"
+
+msgid "Processes"
+msgstr "Procesy"
+
+msgid "Logging"
+msgstr "Dziennik"
+
+msgid "Controllers"
+msgstr "Kontrolery"
+
+msgid "Windows"
+msgstr "Okna"
+
+# General Settings Menu
+msgid "Updates"
+msgstr "Aktualizacje"
+
+msgid "Automatic Updates"
+msgstr "Automatyczne aktualizacje"
+
+msgid "Automatically download and apply updates in the background when they are available"
+msgstr "Automatycznie pobieraj i instaluj dostępne aktualizacje w tle"
+
+msgid "Check for updates"
+msgstr "Sprawdź aktualizacje"
+
+msgid "Install Updates"
+msgstr "Zainstaluj aktualizacje"
+
+msgid "Update"
+msgstr "Aktualizuj"
+
+msgid "Appearance"
+msgstr "Wygląd"
+
+msgid "Language"
+msgstr "Język"
+
+msgid "System language"
+msgstr "Język systemu"
+
+msgid "English"
+msgstr "Angielski"
+
+msgid "Spanish"
+msgstr "Hiszpański"
+
+msgid "French"
+msgstr "Francuski"
+
+msgid "Chinese"
+msgstr "Chiński"
+
+msgid "Portuguese"
+msgstr "Portugalski"
+
+msgid "Russian"
+msgstr "Rosyjski"
+
+msgid "Greek"
+msgstr "Grecki"
+
+msgid "Azerbaijani"
+msgstr "Azerski"
+
+msgid "Polish"
+msgstr "Polski"
+
+msgid "Theme"
+msgstr "Motyw"
+
+msgid "System Information"
+msgstr "Informacje o systemie"
+
+msgid "Platform"
+msgstr "Platforma"
+
+msgid "Client Version"
+msgstr "Wersja klienta"
+
+msgid "Engine Version"
+msgstr "Wersja silnika"
+
+msgid "Plugin API Version"
+msgstr "Wersja API wtyczek"
+
+msgid "OS"
+msgstr "System operacyjny"
+
+msgid "Kernel Version"
+msgstr "Wersja jądra"
+
+msgid "Vendor"
+msgstr "Producent"
+
+msgid "Product"
+msgstr "Produkt"
+
+msgid "BIOS Version"
+msgstr "Wersja BIOS"
+
+msgid "CPU Model"
+msgstr "Model CPU"
+
+msgid "GPU Model"
+msgstr "Model GPU"
+
+msgid "Driver Version"
+msgstr "Wersja sterownika"
+
+# Library settings menu
+msgid "Maximum Recent Apps"
+msgstr "Maks. liczba ostatnich aplikacji"
+
+msgid "Refresh Library"
+msgstr "Odśwież bibliotekę"
+
+msgid "Trigger reloading your library"
+msgstr "Wymuś ponowne wczytanie biblioteki"
+
+msgid "Refresh"
+msgstr "Odśwież"
+
+msgid "Hidden Library Items"
+msgstr "Ukryte pozycje w bibliotece"
+
+msgid "No hidden library items"
+msgstr "Brak ukrytych pozycji w bibliotece"
+
+# Display Menu
+msgid "Scale"
+msgstr "Skalowanie"
+
+msgid "Overlay"
+msgstr "Nakładka"
+
+msgid "Blur"
+msgstr "Rozmycie"
+
+msgid "Blur background game when overlay is open"
+msgstr "Rozmyj grę w tle, gdy nakładka jest otwarta"
+
+# Network Menu
+msgid "Network dependencies not found"
+msgstr "Nie znaleziono zależności sieciowych"
+
+msgid "Enable Wireless"
+msgstr "Włącz Wi-Fi"
+
+msgid "Wireless Network"
+msgstr "Sieć bezprzewodowa"
+
+msgid "Visible Networks"
+msgstr "Dostępne sieci"
+
+msgid "Refresh Networks"
+msgstr "Odśwież sieci"
+
+msgid "Wired Network"
+msgstr "Sieć przewodowa"
+
+msgid "Password"
+msgstr "Hasło"
+
+msgid "Enter the password for this network"
+msgstr "Wpisz hasło do tej sieci"
+
+msgid "Connection Details"
+msgstr "Szczegóły połączenia"
+
+msgid "IP Address"
+msgstr "Adres IP"
+
+msgid "Subnet Prefix"
+msgstr "Prefiks podsieci"
+
+msgid "Gateway"
+msgstr "Brama"
+
+# Bluetooth Menu
+msgid "Bluetooth service unavailable"
+msgstr "Usługa Bluetooth jest niedostępna"
+
+msgid "Enabled"
+msgstr "Włączone"
+
+msgid "Enable Discovery"
+msgstr "Włącz wykrywanie"
+
+# Audio Menu
+msgid "Audio"
+msgstr "Dźwięk"
+
+msgid "Volume"
+msgstr "Głośność"
+
+msgid "Output Device"
+msgstr "Urządzenie wyjściowe"
+
+msgid "Input Device"
+msgstr "Urządzenie wejściowe"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+# Disk Menu
+msgid "No formattable drives available\nVerify your media device is plugged in and that it is not mounted to a protected mount point"
+msgstr "Brak dysków możliwych do sformatowania\nUpewnij się, że nośnik jest podłączony i nie jest zamontowany w chronionym punkcie montowania"
+
+# Plugins Menu
+msgid "No plugins found"
+msgstr "Nie znaleziono wtyczek"
+
+# Processes Menu
+msgid "Kill"
+msgstr "Zakończ"
+
+# Log Menu
+msgid "Global Log Level"
+msgstr "Globalny poziom logowania"
+
+msgid "Set the log level for all systems"
+msgstr "Ustaw poziom logowania dla wszystkich podsystemów"
+
+msgid "Per-system Logging"
+msgstr "Logowanie dla poszczególnych podsystemów"
+
+# General Controller Settings Menu
+msgid "Gamepad Settings"
+msgstr "Ustawienia kontrolera"
+
+msgid "SDL HIDAPI Enabled"
+msgstr "Włączone SDL HIDAPI"
+
+msgid "Alternate input system that can cause double input. Some games use SDL for gyro controls or all input. Requires restart."
+msgstr "Alternatywny system wejścia, który może powodować podwójne rejestrowanie przycisków. Niektóre gry używają SDL do obsługi żyroskopu lub całego sterowania. Wymaga ponownego uruchomienia."
+
+msgid "InputPlumber service not available"
+msgstr "Usługa InputPlumber jest niedostępna"
+
+# Gamepad Settings Menu
+msgid "Profile Name"
+msgstr "Nazwa profilu"
+
+msgid "Buttons"
+msgstr "Przyciski"
+
+# (plural of "axis", not the wood chopping thing)
+msgid "Axes"
+msgstr "Osie"
+
+# Gamepad Mapper Menu
+msgid "Change Input"
+msgstr "Zmień przypisanie"
+
+msgid "Keyboard"
+msgstr "Klawiatura"
+
+msgid "Mouse"
+msgstr "Mysz"
+
+msgid "Gamepad"
+msgstr "Kontroler"
+
+msgid "Clear"
+msgstr "Wyczyść"
+
+msgid "Left Click"
+msgstr "Lewy przycisk"
+
+msgid "Right Click"
+msgstr "Prawy przycisk"
+
+msgid "Mouse Motion"
+msgstr "Ruch myszy"
+
+msgid "Wheel Up"
+msgstr "Kółko w górę"
+
+msgid "Wheel Down"
+msgstr "Kółko w dół"
+
+msgid "Middle Click"
+msgstr "Środkowy przycisk"
+
+# First Boot Menu
+msgid "Welcome"
+msgstr "Witaj"
+
+msgid "Select a language"
+msgstr "Wybierz język"
+
+msgid "Connect to your network"
+msgstr "Połącz się z siecią"
+
+msgid "Next"
+msgstr "Dalej"
+
+msgid "Install plugins"
+msgstr "Zainstaluj wtyczki"
+
+msgid "Configure your plugins"
+msgstr "Skonfiguruj wtyczki"
+
+msgid "Finished"
+msgstr "Gotowe"
+
+msgid "You're ready to go"
+msgstr "Wszystko gotowe"
+
+msgid "Start playing"
+msgstr "Zacznij grać"
+
+# Search Bar
+msgid "What should you play?"
+msgstr "W co dziś zagrasz?"
+
+msgid "Installed"
+msgstr "Zainstalowane"
+
+msgid "All Games"
+msgstr "Wszystkie gry"
+
+msgid "Favorites"
+msgstr "Ulubione"
+
+msgid "Collections"
+msgstr "Kolekcje"
+
+# Quick Settings
+msgid "Quick Settings"
+msgstr "Szybkie ustawienia"
+
+msgid "Performance"
+msgstr "Wydajność"
+
+msgid "Advanced Mode"
+msgstr "Tryb zaawansowany"
+
+msgid "Power Tools"
+msgstr "Narzędzia zasilania"
+
+msgid "Brightness"
+msgstr "Jasność"
+
+msgid "Saturation"
+msgstr "Nasycenie"
+
+# Performance Menu
+msgid "Performance Overlay"
+msgstr "Nakładka wydajności"
+
+msgid "FPS Limit"
+msgstr "Limit FPS"
+
+msgid "Refresh Rate"
+msgstr "Częstotliwość odświeżania"
+
+# Power Tools Menu
+msgid "Waiting for PowerStation service..."
+msgstr "Oczekiwanie na usługę PowerStation..."
+
+msgid "CPU Settings"
+msgstr "Ustawienia CPU"
+
+msgid "CPU Boost"
+msgstr "Podbicie CPU"
+
+msgid "SMT Enabled"
+msgstr "Włączone SMT"
+
+msgid "CPU Cores"
+msgstr "Rdzenie CPU"
+
+msgid "GPU Settings"
+msgstr "Ustawienia GPU"
+
+msgid "TDP Boost"
+msgstr "Podbicie TDP"
+
+msgid "Manual Freq"
+msgstr "Ręczne taktowanie"
+
+msgid "Min Freq"
+msgstr "Min. taktowanie"
+
+msgid "Max Freq"
+msgstr "Maks. taktowanie"
+
+msgid "GPU Temp Limit"
+msgstr "Limit temp. GPU"
+
+msgid "Power Profile"
+msgstr "Profil zasilania"
+
+msgid "Thermal Throttle Profile"
+msgstr "Profil termiczny"
+
+# Power Menu
+msgid "Suspend"
+msgstr "Uśpij"
+
+msgid "Reboot"
+msgstr "Uruchom ponownie"
+
+msgid "Shutdown"
+msgstr "Wyłącz"
