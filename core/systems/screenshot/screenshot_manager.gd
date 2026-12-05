@@ -2,14 +2,15 @@
 extends Resource
 class_name ScreenshotManager
 
-## Captures screenshots of the running game through Gamescope.
+## Captures screenshots of everything on screen through Gamescope.
 ##
 ## Screenshots are requested from Gamescope over its control protocol, which
-## writes the base plane only (the game itself, without the OpenGamepadUI
-## overlay) to /tmp/gamescope.png. The file is then copied into the
-## screenshots folder with an "ogui-" prefix and a timestamp.[br][br]
+## captures the on-screen buffer — whatever is currently composited, the
+## OpenGamepadUI interface included — and writes it to /tmp/gamescope.png.
+## The file is then copied into the screenshots folder with an "ogui-" prefix
+## and a timestamp.[br][br]
 ##
-## Nothing is captured when no game is running or focused.[br][br]
+## Screenshots can be taken at any time, whether a game is running or not.[br][br]
 ##
 ##     [codeblock]
 ##     const ScreenshotManager := preload("res://core/systems/screenshot/screenshot_manager.tres")
@@ -22,13 +23,14 @@ signal screenshot_saved(path: String)
 
 ## The path Gamescope writes screenshots to
 const SCREENSHOT_PATH := "/tmp/gamescope.png"
+## Gamescope screenshot type that captures the on-screen buffer, 1:1
+const SCREENSHOT_TYPE_SCREEN_BUFFER := 4
 ## How long to wait for Gamescope to write the screenshot file
 const SCREENSHOT_TIMEOUT_MS := 3000
 ## How often to check for the screenshot file while waiting
 const SCREENSHOT_POLL_MS := 50
 
 var gamescope := load("res://core/systems/gamescope/gamescope.tres") as GamescopeInstance
-var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
 var notification_manager := load("res://core/global/notification_manager.tres") as NotificationManager
 
 var logger := Log.get_logger("ScreenshotManager")
@@ -37,15 +39,10 @@ var logger := Log.get_logger("ScreenshotManager")
 var _capturing := false
 
 
-## Takes a screenshot of the currently running game, if there is one. Does
-## nothing when no game is running or focused.
+## Takes a screenshot of everything currently on screen.
 func take_screenshot() -> void:
 	if _capturing:
 		logger.debug("Screenshot already in progress. Skipping.")
-		return
-	if not launch_manager.is_game_on_top():
-		logger.info("No game is running or focused. Skipping screenshot.")
-		_notify("No game running. Screenshot skipped.")
 		return
 	var xwayland := _get_xwayland()
 	if not xwayland:
@@ -55,7 +52,7 @@ func take_screenshot() -> void:
 	_capturing = true
 	# Remove any stale file so we can tell when Gamescope writes a new one.
 	DirAccess.remove_absolute(SCREENSHOT_PATH)
-	xwayland.request_screenshot()
+	xwayland.request_screenshot(SCREENSHOT_TYPE_SCREEN_BUFFER)
 	var path: String = await _wait_for_screenshot()
 	_capturing = false
 	if path.is_empty():

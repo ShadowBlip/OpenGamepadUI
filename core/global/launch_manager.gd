@@ -461,16 +461,6 @@ func get_current_app() -> RunningApp:
 	return _current_app
 
 
-## Returns true if a game is running or a game window is focused on top of the
-## interface. Used to decide whether screenshots should be taken.
-func is_game_on_top() -> bool:
-	if not _running.is_empty():
-		return true
-	# A focused app that is neither OpenGamepadUI nor a system window means a
-	# game is on top, even if it was not launched by OpenGamepadUI.
-	return _focused_app_id > 1 and _focused_app_id != gamescope.OVERLAY_GAME_ID
-
-
 ## Returns the library item for the currently running app (if one is running).
 func get_current_app_library_item() -> LibraryItem:
 	var current_app := get_current_app()

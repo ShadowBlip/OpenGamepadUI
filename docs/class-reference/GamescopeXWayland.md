@@ -51,7 +51,7 @@
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [remove_app_id](./#remove_app_id)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | void | [remove_baselayer_app](./#remove_baselayer_app)() |
 | void | [remove_baselayer_window](./#remove_baselayer_window)() |
-| void | [request_screenshot](./#request_screenshot)() |
+| void | [request_screenshot](./#request_screenshot)(screenshot_type: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [set_app_id](./#set_app_id)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), app_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [set_external_overlay](./#set_external_overlay)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), value: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [set_input_focus](./#set_input_focus)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), value: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
@@ -427,7 +427,7 @@ void **remove_baselayer_window**()
 ### `request_screenshot()`
 
 
-void **request_screenshot**()
+void **request_screenshot**(screenshot_type: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
 
 
 !!! note
