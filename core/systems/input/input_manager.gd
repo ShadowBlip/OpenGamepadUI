@@ -25,6 +25,13 @@ var audio_manager := load("res://core/global/audio_manager.tres") as AudioManage
 var input_plumber := load("res://core/systems/input/input_plumber.tres") as InputPlumberInstance
 ## LaunchManager provides context on the currently running app so we can switch profiles
 var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
+## ScreenshotManager captures screenshots of the running game
+var screenshot_manager := load("res://core/systems/screenshot/screenshot_manager.tres") as ScreenshotManager
+## Evdev hotkey watcher. Keyboard input follows X input focus, so keys like
+## PrintScreen only reach OpenGamepadUI when its window is focused. The
+## watcher captures them at the evdev level so the screenshot hotkey works
+## even while a game window is focused.
+var _evdev_watcher: EvdevHotkeyWatcher = EvdevHotkeyWatcher.create()
 ## The Global State Machine
 var state_machine := load("res://assets/state/state_machines/global_state_machine.tres") as StateMachine
 ## State machine to use to switch menu states in response to input events.
@@ -81,11 +88,16 @@ func _ready() -> void:
 	input_plumber.composite_device_added.connect(_watch_dbus_device)
 	input_plumber.started.connect(_init_inputplumber)
 	_init_inputplumber()
+	_evdev_watcher.hotkey.connect(_on_evdev_hotkey)
 
 
 func _init_inputplumber() -> void:
 	for device in input_plumber.get_composite_devices():
 		_watch_dbus_device(device)
+
+
+func _process(_delta: float) -> void:
+	_evdev_watcher.process()
 
 
 func _get_default_profile_path() -> String:
@@ -189,6 +201,7 @@ func _input(event: InputEvent) -> void:
 			or event.is_action("ogui_osk")
 			or event.is_action("ogui_menu")
 			or event.is_action("ogui_power")
+			or event.is_action("ogui_screenshot")
 		):
 			get_viewport().set_input_as_handled()
 			return
@@ -217,6 +230,17 @@ func _input(event: InputEvent) -> void:
 	if event.is_action("ogui_menu"):
 		logger.debug("Menu action pressed")
 		_main_menu_input(event)
+		get_viewport().set_input_as_handled()
+		return
+
+	# Screenshot events
+	if event.is_action("ogui_screenshot"):
+		# Only act on fresh presses so key releases and key repeat do not
+		# queue up extra screenshots.
+		var is_echo := event is InputEventKey and (event as InputEventKey).echo
+		if event.is_pressed() and not is_echo:
+			logger.debug("Screenshot action pressed")
+			screenshot_manager.take_screenshot()
 		get_viewport().set_input_as_handled()
 		return
 
@@ -261,6 +285,11 @@ func _input(event: InputEvent) -> void:
 			if event.is_action_pressed("ogui_south"):
 				logger.debug("Trigger QB")
 				action_press(dbus_path, "ogui_qb")
+				action_press(dbus_path, "ogui_guide_action")
+			# Screenshot
+			if event.is_action_pressed("ogui_west"):
+				logger.debug("West. Take screenshot")
+				action_press(dbus_path, "ogui_screenshot")
 				action_press(dbus_path, "ogui_guide_action")
 			return
 
@@ -446,3 +475,15 @@ func _on_dbus_input_event(event: String, value: float, dbus_path: String) -> voi
 		action_press(dbus_path, action)
 	else:
 		action_release(dbus_path, action)
+
+
+## Inject the screenshot action for hotkeys captured by the evdev watcher. The
+## action goes through the full input pipeline so the PIN lock still swallows
+## it while displayed.
+func _on_evdev_hotkey(pressed: bool) -> void:
+	logger.debug("Evdev hotkey (PrintScreen) " + ("pressed" if pressed else "released"))
+	var input_action := InputEventAction.new()
+	input_action.action = "ogui_screenshot"
+	input_action.pressed = pressed
+	input_action.strength = 1.0
+	Input.parse_input_event(input_action)

@@ -53,6 +53,7 @@ nav:
   - ./Dropdown.md
   - ./Effect.md
   - ./EnhancedScrollContainer.md
+  - ./EvdevHotkeyWatcher.md
   - ./EventDevice.md
   - ./ExpandableCard.md
   - ./FadeEffect.md
