@@ -45,7 +45,6 @@ var _apply_generation: int = 0
 
 @onready var focus_group := $%FocusGroup as FocusGroup
 @onready var status_label := $%StatusLabel as Label
-@onready var refresh_button := $%RefreshButton as CardButton
 @onready var effect_dropdown := $%EffectDropdown as Dropdown
 @onready var colour_dropdown := $%ColourDropdown as Dropdown
 @onready var color_preview := $%ColorPreview as ColorRect
@@ -55,7 +54,18 @@ var _apply_generation: int = 0
 @onready var speed_slider := $%SpeedSlider as ValueSlider
 @onready var brightness_slider := $%BrightnessSlider as ValueSlider
 @onready var apply_timer := $ApplyTimer as Timer
-@onready var offline_timer := $OfflineTimer as Timer
+@onready var retry_timer := $RetryTimer as Timer
+@onready var reexpand_timer := $ReexpandTimer as Timer
+
+# The quick bar card hosting this menu, used to watch expansion and drive
+# the retry cycle while the service is unreachable
+var card: QuickBarCard
+# True while the card is cycling collapse/re-expand because the service
+# never came up
+var _retrying := false
+# True while our own code is collapsing the card, so the collapse is not
+# mistaken for the user closing it
+var _collapsing := false
 
 # Controls shown only once the device capabilities have arrived
 var _controls: Array[Control] = []
@@ -87,26 +97,78 @@ func _ready() -> void:
 	speed_slider.value_changed.connect(_on_control_input)
 	brightness_slider.value_changed.connect(_on_control_input)
 	apply_timer.timeout.connect(_on_apply_timer)
-	refresh_button.pressed.connect(_on_refresh_pressed)
-	offline_timer.timeout.connect(_on_offline_timer)
+	retry_timer.timeout.connect(_on_retry_timeout)
+	reexpand_timer.timeout.connect(_on_reexpand_timeout)
+
+	# The menu is hosted inside a quick bar card; find it to watch for
+	# expansion and drive the retry cycle while the service is down
+	var node: Node = get_parent()
+	while node and not node is QuickBarCard:
+		node = node.get_parent()
+	card = node
+	if card:
+		card.toggled_on.connect(_on_card_toggled_on)
+		card.toggled_off.connect(_on_card_toggled_off)
 
 	_show_status("Searching for HueSync...")
-	offline_timer.start()
 
 
-# The service never answered within the grace period, offer a manual retry
-func _on_offline_timer() -> void:
-	if _modes.is_empty() and not huesync.is_online():
-		_show_status("HueSync service is not running", true)
-
-
-# Manual retry while the service is down; the status updates itself either
-# when the connection comes up or when this attempt fails
-func _on_refresh_pressed() -> void:
-	status_label.text = "Searching for HueSync..."
-	refresh_button.text = "Searching..."
-	refresh_button.disabled = true
+# The card just expanded: refresh the service state, and if it is still
+# unreachable, collapse and re-expand the card to keep retrying
+func _on_card_toggled_on() -> void:
+	if not _modes.is_empty() and huesync.is_online():
+		return
+	_retrying = true
+	_show_status("Searching for HueSync...")
 	huesync.retry()
+	retry_timer.start()
+
+
+func _on_card_toggled_off() -> void:
+	if _collapsing:
+		# Our own collapse as part of the retry cycle: re-expand to retry
+		_collapsing = false
+		reexpand_timer.start()
+		return
+	# The user closed the card: stop retrying
+	_retrying = false
+	_collapsing = false
+	retry_timer.stop()
+	reexpand_timer.stop()
+
+
+# The grace period after expanding elapsed without the service coming up;
+# collapse the card so it does not sit empty, the re-expand timer retries
+func _on_retry_timeout() -> void:
+	if not _modes.is_empty():
+		_finish_retry()
+		return
+	if huesync.is_online():
+		# Connected with the capability refresh in flight; let it finish
+		# and reveal the card instead of collapsing
+		return
+	if not card or not card.is_visible_in_tree():
+		_finish_retry()
+		return
+	_collapsing = true
+	card.is_toggled = false
+
+
+func _on_reexpand_timeout() -> void:
+	if not _retrying:
+		return
+	if not card or not card.is_visible_in_tree():
+		_finish_retry()
+		return
+	card.is_toggled = true
+
+
+# Stop the collapse/re-expand retry cycle, the service state is now known
+func _finish_retry() -> void:
+	_retrying = false
+	_collapsing = false
+	retry_timer.stop()
+	reexpand_timer.stop()
 
 
 # Whether the Custom colour option is selected
@@ -141,15 +203,11 @@ func _current_mode() -> String:
 	return ""
 
 
-func _show_status(text: String, show_refresh: bool = false) -> void:
+func _show_status(text: String) -> void:
 	status_label.text = text
 	status_label.visible = true
 	for control in _controls:
 		_set_control_visible(control, false)
-	refresh_button.visible = show_refresh
-	refresh_button.focus_mode = Control.FOCUS_ALL if show_refresh else Control.FOCUS_NONE
-	refresh_button.text = "Refresh"
-	refresh_button.disabled = false
 	focus_group.focus_neighbor_bottom = null
 	focus_group.recalculate_focus()
 
@@ -163,10 +221,7 @@ func _set_control_visible(control: Control, visible: bool) -> void:
 
 
 func _show_controls() -> void:
-	offline_timer.stop()
 	status_label.visible = false
-	refresh_button.visible = false
-	refresh_button.focus_mode = Control.FOCUS_NONE
 	# The mode dropdown is always available; the rest is per capability below
 	_set_control_visible(effect_dropdown, true)
 	_update_mode_visibility()
@@ -300,10 +355,12 @@ func _update_preview() -> void:
 
 func _on_service_state(online: bool) -> void:
 	if not online:
-		_show_status("HueSync service is not running", true)
+		_show_status("HueSync service is not running")
 
 
 func _on_capabilities_loaded() -> void:
+	var was_retrying := _retrying
+	_finish_retry()
 	_modes.clear()
 	for mode_name in huesync.modes.keys():
 		# Custom RGB needs an animation editor, leave it to the decky UI
@@ -319,7 +376,7 @@ func _on_capabilities_loaded() -> void:
 	for mode_name in _modes:
 		effect_dropdown.add_item(mode_name.capitalize())
 	if _modes.is_empty():
-		_show_status("HueSync reports no LED modes", true)
+		_show_status("HueSync reports no LED modes")
 		return
 
 	_loading = true
@@ -333,6 +390,26 @@ func _on_capabilities_loaded() -> void:
 		_apply_attempts = 0
 		apply_timer.wait_time = 0.4
 		apply_timer.start()
+
+	if was_retrying:
+		_reveal_open_card()
+
+
+# With the controls now visible, make sure focus lands inside the card:
+# re-open it if it was collapsed while retrying, or grab the first control
+# if it was already open when the capabilities arrived (the focus grab at
+# the end of the expansion animation found nothing to focus then)
+func _reveal_open_card() -> void:
+	if not card:
+		return
+	if not card.is_toggled:
+		card.is_toggled = true
+		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and owner != card:
+		return
+	focus_group.current_focus = null
+	focus_group.grab_focus.call_deferred()
 
 
 func _on_mode_selected(index: int) -> void:
