@@ -287,8 +287,8 @@ func _input(event: InputEvent) -> void:
 				action_press(dbus_path, "ogui_qb")
 				action_press(dbus_path, "ogui_guide_action")
 			# Screenshot
-			if event.is_action_pressed("ogui_west"):
-				logger.debug("West. Take screenshot")
+			if event.is_action_pressed("ogui_east"):
+				logger.debug("East. Take screenshot")
 				action_press(dbus_path, "ogui_screenshot")
 				action_press(dbus_path, "ogui_guide_action")
 			return
