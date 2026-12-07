@@ -375,10 +375,10 @@ func _launch(app: LibraryLaunchItem) -> RunningApp:
 		sandbox = _sandbox.get_command(app)
 
 	# Build the launch command to run
-	var exec := "env"
-	var command := ["-C", cwd]
+	var exec := "sh"
+	var command := ["-c", "cd -- \"$1\" && shift && exec env \"$@\"", "sh", cwd]
 	if not inherit_environment:
-		command.push_front("-i")
+		command.append("-i")
 	command.append_array(env_vars)
 	command.append_array(sandbox)
 	command.append(cmd)
