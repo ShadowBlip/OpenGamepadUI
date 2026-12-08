@@ -44,6 +44,9 @@ var effect_in_progress := false
 var focus_group: FocusGroup
 var logger := Log.get_logger("QBCard", Log.LEVEL.INFO)
 
+## Whether the press of the current tap started inside the expanded content
+var _press_inside_content := false
+
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
@@ -151,6 +154,12 @@ func _on_unfocus() -> void:
 	# Get the new focus owner
 	var focus_owner := get_viewport().gui_get_focus_owner()
 
+	# A touch tap can transiently drop focus to nothing while it re-grabs a
+	# control inside the card; only a definite non-child owner means focus
+	# has left the card
+	if focus_owner == null:
+		return
+
 	# Emit a signal if a non-child node grabs focus
 	if not self.is_ancestor_of(focus_owner):
 		nonchild_focused.emit()
@@ -162,6 +171,11 @@ func _on_unfocus() -> void:
 
 
 func _on_focus_change(focused: Control) -> void:
+	# Focus can transiently be null while a touch tap re-grabs a control
+	# inside the card
+	if focused == null:
+		return
+
 	# Don't do anything if the focused node is this card itself or one of its
 	# children. Click focus from touch input can land on the card, which must
 	# not be treated as the focus leaving the card.
@@ -205,6 +219,8 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and effect_in_progress:
 		return
 	if event.is_pressed():
+		var mouse := event as InputEventMouseButton
+		_press_inside_content = mouse != null and _point_inside_content(mouse)
 		button_down.emit()
 		pressed.emit()
 	else:
@@ -212,22 +228,39 @@ func _gui_input(event: InputEvent) -> void:
 		# value change but leave the release unhandled, and touch releases
 		# reach this card even when a child control handled the press.
 		# Toggling on those releases makes a single tap on a control both
-		# change its value and collapse the card, so releases inside the
-		# content must not toggle it.
-		if event is InputEventMouseButton and _release_inside_content(event):
+		# change its value and collapse the card, so releases belonging to
+		# the content must not toggle it. A touch tap arrives as a paired
+		# screen touch and emulated mouse event whose coordinates do not
+		# always resolve through the quick bar's transformed canvas, so the
+		# press position and the viewport's hover state are trusted too.
+		var mouse := event as InputEventMouseButton
+		if _press_inside_content \
+				or (mouse != null and _point_inside_content(mouse)) \
+				or _hovering_content():
+			_press_inside_content = false
 			return
 		button_up.emit()
 
 
-# Whether the given release event happened inside the card's expanded content
-# rather than on the card's header or empty space. The event position is
-# converted with the canvas transform because the quick bar renders inside a
-# transformed canvas, where gui_find_control() cannot resolve controls.
-func _release_inside_content(event: InputEventMouseButton) -> bool:
+# Whether the given mouse event's position is inside the card's expanded
+# content rather than on the card's header or empty space. The event position
+# is converted with the canvas transform because the quick bar renders inside
+# a transformed canvas, where gui_find_control() cannot resolve controls.
+func _point_inside_content(event: InputEventMouseButton) -> bool:
 	if content_container == null or not content_container.visible:
 		return false
 	var point := content_container.make_canvas_position_local(event.global_position)
 	return content_container.get_rect().has_point(point)
+
+
+# Whether the viewport's hover state is currently over the expanded content.
+# The hover state is tracked by the viewport independently of the card's own
+# coordinate math, so it is a second opinion on where a tap landed.
+func _hovering_content() -> bool:
+	if content_container == null or not content_container.visible:
+		return false
+	var hovered := get_viewport().gui_get_hovered_control()
+	return hovered != null and (hovered == content_container or content_container.is_ancestor_of(hovered))
 
 
 func _input(event: InputEvent) -> void:
