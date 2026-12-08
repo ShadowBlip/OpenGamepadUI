@@ -28,6 +28,8 @@ const PRESETS := {
 var custom_index: int = PRESETS.size()
 
 const SETTINGS_SECTION := "controller_lighting"
+## How long a lighting change keeps being re-sent before giving up
+const APPLY_TIMEOUT_MS := 10000
 
 var huesync := HuesyncClient.new()
 
@@ -37,8 +39,6 @@ var _loading := false
 var _modes: PackedStringArray = PackedStringArray()
 # Whether the saved state has been pushed to the device once
 var _boot_applied := false
-# Count of consecutive rejected LED writes, used to cap the auto re-sends
-var _apply_attempts: int = 0
 # Bumped by every user change so stale re-sends can detect they were
 # superseded while awaiting
 var _apply_generation: int = 0
@@ -185,7 +185,6 @@ func _on_colour_selected(index: int) -> void:
 		green_slider.value = round(colour.g * 255.0)
 		blue_slider.value = round(colour.b * 255.0)
 	_update_mode_visibility()
-	_apply_attempts = 0
 	_apply_generation += 1
 	apply_timer.wait_time = 0.4
 	apply_timer.start()
@@ -230,51 +229,51 @@ func _show_controls() -> void:
 
 ## Pushes the current controls to HueSync and stores them. The backend can
 ## report success for a write that silently failed while it reopened the LED
-## device after a controller reconnect, so the device's confirmed state is
-## read back and the change re-sent until it agrees.
+## device after a controller reconnect, so the change is re-sent in a loop
+## until the device confirms it or the deadline passes.
 ## Returns whether the device accepted the change.
 func _apply_state() -> bool:
 	var mode := _current_mode()
-	if mode == "" or not huesync.is_online():
+	if mode == "":
 		return false
 	# Snapshot the controls; the user may have moved on while awaiting
 	var generation := _apply_generation
 	var colour := _current_colour()
 	var speed: int = int(speed_slider.value)
 	var brightness: int = int(brightness_slider.value)
-	var accepted: bool = false
 	var previous: Dictionary = await huesync.get_led_state()
-	for _attempt in 3:
-		accepted = await huesync.set_state(mode, colour, speed, brightness)
+	var deadline := Time.get_ticks_msec() + APPLY_TIMEOUT_MS
+	while Time.get_ticks_msec() < deadline:
+		var accepted: bool = await huesync.set_state(mode, colour, speed, brightness)
 		_save_settings()
-		if not _still_current(generation, mode) or not huesync.is_online():
-			break
+		if not _still_current(generation, mode):
+			return false
 		if mode == "battery":
 			# Battery colouring runs as a backend effect painting through
 			# its own periodic writes; give it a moment and then confirm
 			# something new actually reached the hardware
 			await get_tree().create_timer(1.0).timeout
 			if not _still_current(generation, mode):
-				break
+				return false
 			var painted: Dictionary = await huesync.get_led_state()
-			if painted.is_empty() or painted != previous:
-				accepted = true
-				break
+			if accepted and (painted.is_empty() or painted != previous):
+				_boot_applied = true
+				return true
 		else:
 			var state: Dictionary = await huesync.get_led_state()
-			if state.is_empty() and _boot_applied:
-				# Nothing written since boot and an older HueSync build cannot
-				# report state, so there is nothing to verify against
-				break
 			if _state_matches(state, mode, colour):
-				accepted = true
-				break
+				_boot_applied = true
+				return true
+			if state.is_empty() and accepted:
+				# The installed HueSync cannot report the device state, so
+				# the backend accepting the write is the only confirmation
+				# available; keep re-sending while it keeps failing
+				_boot_applied = true
+				return true
 		# The backend needs a moment to reopen the LED device before a
 		# re-send can succeed
 		await get_tree().create_timer(1.0).timeout
-	if accepted:
-		_boot_applied = true
-	return accepted
+	return false
 
 
 func _still_current(generation: int, mode: String) -> bool:
@@ -387,7 +386,6 @@ func _on_capabilities_loaded() -> void:
 	# Apply the saved state after boot, the hardware starts blank. Failures
 	# (the LEDs may still be initialising) are retried by the apply timer
 	if not _boot_applied:
-		_apply_attempts = 0
 		apply_timer.wait_time = 0.4
 		apply_timer.start()
 
@@ -417,7 +415,6 @@ func _on_mode_selected(index: int) -> void:
 		return
 	_update_mode_visibility()
 	_update_preview()
-	_apply_attempts = 0
 	_apply_generation += 1
 	apply_timer.wait_time = 0.4
 	apply_timer.start()
@@ -428,21 +425,12 @@ func _on_control_input(_value: float) -> void:
 	if _loading:
 		return
 	_update_preview()
-	_apply_attempts = 0
 	_apply_generation += 1
 	apply_timer.wait_time = 0.4
 	apply_timer.start()
 
 
 func _on_apply_timer() -> void:
-	var accepted: bool = await _apply_state()
-	if accepted:
-		_apply_attempts = 0
-		return
-	# HueSync can hold a stale LED device handle right after the controller
-	# reconnects; its next call recovers, so re-send instead of making the
-	# user press twice, but give up eventually on modes it truly rejects
-	_apply_attempts += 1
-	if _apply_attempts <= 10:
-		apply_timer.wait_time = 1.0
-		apply_timer.start()
+	# _apply_state re-sends on its own until the change is confirmed or the
+	# deadline passes, so a single call covers the whole retry cycle
+	await _apply_state()
