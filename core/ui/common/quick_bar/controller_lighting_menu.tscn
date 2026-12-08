@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://core/ui/common/quick_bar/controller_lighting_menu.gd" id="1_clmen"]
 [ext_resource type="PackedScene" uid="uid://8m20p2s0v5gb" path="res://core/systems/input/focus_group.tscn" id="2_my16i"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" uid="uid://xei5afwefxud" path="res://core/ui/components/dropdown.tscn" id="5_dropd"]
 [ext_resource type="PackedScene" uid="uid://d0u3rsa5qpj57" path="res://core/ui/components/subsection_label.tscn" id="6_sublb"]
 [ext_resource type="PackedScene" uid="uid://cemxrvvjgm4g" path="res://core/ui/components/slider.tscn" id="7_slder"]
+[ext_resource type="PackedScene" uid="uid://d1qb7euwlu7bh" path="res://core/ui/components/toggle.tscn" id="8_toggl"]
 
 [node name="ControllerLighting" type="VBoxContainer"]
 anchors_preset = 10
@@ -36,6 +37,13 @@ layout_mode = 2
 text = "Searching for HueSync..."
 horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="PowerLedToggle" parent="." instance=ExtResource("8_toggl")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "Power LED"
+description = "Turn the power button light on or off"
 
 [node name="EffectDropdown" parent="." instance=ExtResource("5_dropd")]
 unique_name_in_owner = true
