@@ -7,6 +7,15 @@ var network_rows := {}
 var connecting := false
 var logger := Log.get_logger("NetworkMenu")
 
+## True while a scan walk is in progress; a refresh requested during a walk
+## is coalesced into a single rerun instead of interleaving with it.
+var _refresh_running := false
+var _refresh_queued := false
+
+## The focus group covering the top of the page (connection details and the
+## wireless toggle); the top of the network list hands focus back to it.
+@onready var _outer_focus_group := get_node_or_null("MarginContainer/VBoxContainer/FocusGroup") as FocusGroup
+
 const NETWORK_ROW_SCENE := preload("res://core/ui/common/settings/wifi_network_row.tscn")
 
 @onready var no_net_label := $%NoNetworkLabel
@@ -279,8 +288,25 @@ func _on_password_field_clicked(event: InputEvent) -> void:
 		password_input.keyboard.open(password_input.keyboard_context)
 
 
-## Refreshes the list of visible wifi networks
+## Refreshes the list of visible wifi networks. Only one walk runs at a
+## time; requests arriving mid-walk are collapsed into one rerun so that
+## concurrent scans cannot delete rows out from under each other.
 func refresh_networks() -> void:
+	if _refresh_running:
+		_refresh_queued = true
+		return
+	_refresh_running = true
+	await _refresh_networks_inner()
+	_refresh_running = false
+	_wire_list_focus()
+	if _refresh_queued:
+		_refresh_queued = false
+		refresh_networks()
+
+
+## Walks the visible access points, adding or updating a row for each one,
+## then drops rows for networks that are no longer visible.
+func _refresh_networks_inner() -> void:
 	logger.info("Refreshing wifi networks")
 	var device := _wifi_device()
 	if device == null:
@@ -316,13 +342,96 @@ func refresh_networks() -> void:
 		var connected := active_ap != null and active_ap.ssid == ssid
 		row.set_network(ap, connected, saved_ssids.has(ssid))
 
-	# Remove any rows for networks that are no longer visible
+	# A network can blink out of a single scan, so a row is only dropped
+	# once two consecutive refreshes have missed it. This keeps the list,
+	# and the row under focus, stable while browsing.
+	var survivors: Array[WifiNetworkRow] = []
+	var dropped_focused := false
 	for ssid in network_rows.keys():
-		if ssid in seen:
-			continue
 		var row := network_rows[ssid] as WifiNetworkRow
-		network_list.remove_child(row)
+		if ssid in seen:
+			row.set_meta("missing_count", 0)
+			survivors.append(row)
+			continue
+		if int(row.get_meta("missing_count", 0)) < 1:
+			row.set_meta("missing_count", 1)
+			continue
+		if _focused_row() == row:
+			dropped_focused = true
 		network_rows.erase(ssid)
+		row.queue_free()
+	if dropped_focused:
+		_restore_list_focus(survivors)
+
+
+## Wires explicit focus neighbours across the list rows. The rows themselves
+## are deliberately not focusable: a PanelContainer swallows focus with no
+## visible highlight. Up and down move through the Connect buttons, right
+## steps onto a row's Forget button, and the top row hands focus back to the
+## top of the page.
+func _wire_list_focus() -> void:
+	var rows: Array[WifiNetworkRow] = []
+	for child in network_list.get_children():
+		var row := child as WifiNetworkRow
+		if row and row.visible:
+			rows.append(row)
+	if rows.is_empty():
+		return
+
+	for i in rows.size():
+		var row := rows[i]
+		var next := rows[(i + 1) % rows.size()]
+		var prev := rows[(i - 1 + rows.size()) % rows.size()]
+
+		var primary := row.primary_button
+		primary.focus_neighbor_left = primary.get_path()
+		primary.focus_neighbor_bottom = next.primary_button.get_path()
+		primary.focus_next = next.primary_button.get_path()
+		primary.focus_previous = prev.primary_button.get_path()
+		if i == 0 and _outer_focus_group:
+			primary.focus_neighbor_top = _outer_focus_group.neighbor_control.get_path()
+			primary.focus_previous = _outer_focus_group.neighbor_control.get_path()
+		else:
+			primary.focus_neighbor_top = prev.primary_button.get_path()
+
+		var forget := row.forget_button
+		if not forget.visible:
+			continue
+		forget.focus_neighbor_left = primary.get_path()
+		forget.focus_neighbor_right = forget.get_path()
+		forget.focus_previous = primary.get_path()
+		forget.focus_next = next.primary_button.get_path()
+		forget.focus_neighbor_top = _forget_neighbor_path(rows, i, -1)
+		forget.focus_neighbor_bottom = _forget_neighbor_path(rows, i, 1)
+
+
+## Returns the path of the closest visible Forget button in the given
+## direction, wrapping around the list; falls back to the row's own button.
+func _forget_neighbor_path(rows: Array[WifiNetworkRow], idx: int, direction: int) -> NodePath:
+	for step in range(1, rows.size()):
+		var other := rows[(idx + direction * step + rows.size()) % rows.size()]
+		if other.forget_button.visible:
+			return other.forget_button.get_path()
+	return rows[idx].forget_button.get_path()
+
+
+## Returns the row that currently holds focus, if any
+func _focused_row() -> WifiNetworkRow:
+	var node: Node = get_viewport().gui_get_focus_owner()
+	while node:
+		var row := node as WifiNetworkRow
+		if row:
+			return row
+		node = node.get_parent()
+	return null
+
+
+## Puts focus back onto the list after the focused row was removed
+func _restore_list_focus(rows: Array[WifiNetworkRow]) -> void:
+	if rows.is_empty():
+		wireless_toggle.grab_focus.call_deferred()
+		return
+	rows[0].primary_button.grab_focus.call_deferred()
 
 
 ## Returns the SSID of the network currently joined, if any

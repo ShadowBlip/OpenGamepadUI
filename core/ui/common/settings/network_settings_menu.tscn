@@ -24,6 +24,7 @@ grow_horizontal = 2
 grow_vertical = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+focus_mode = 0
 follow_focus = true
 script = ExtResource("1_2qdps")
 
@@ -48,6 +49,7 @@ on_signal = "state_entered"
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+focus_mode = 0
 theme_override_constants/margin_left = 5
 theme_override_constants/margin_right = 5
 
@@ -55,6 +57,7 @@ theme_override_constants/margin_right = 5
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+focus_mode = 0
 
 [node name="FocusGroup" parent="MarginContainer/VBoxContainer" unique_id=870648831 node_paths=PackedStringArray("focus_neighbor_bottom") instance=ExtResource("2_8jmkq")]
 focus_neighbor_bottom = NodePath("../NetworkList/FocusGroup")
@@ -72,6 +75,7 @@ text = "Connection Details"
 
 [node name="HSeparator3" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=1829509790]
 layout_mode = 2
+focus_mode = 0
 
 [node name="ConnectionStatusText" parent="MarginContainer/VBoxContainer" instance=ExtResource("13_wnqd6")]
 unique_name_in_owner = true
@@ -107,6 +111,7 @@ text = "Wireless Network"
 
 [node name="HSeparator" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=780254460]
 layout_mode = 2
+focus_mode = 0
 
 [node name="WirelessEnableToggle" parent="MarginContainer/VBoxContainer" unique_id=1826176268 instance=ExtResource("11_y8h23")]
 unique_name_in_owner = true
@@ -123,6 +128,7 @@ text = "Visible Networks"
 [node name="NetworkList" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 
 [node name="FocusGroup" parent="MarginContainer/VBoxContainer/NetworkList" instance=ExtResource("2_8jmkq")]
 
