@@ -23,11 +23,19 @@ signal notification_sent(notify: Notification)
 signal notification_queued(notify: Notification)
 
 var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
+var menu_state_machine := load("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+var pin_lock_state := load("res://assets/state/states/pin_lock.tres") as State
+
+# Notifications are not worth showing while the device boots or locks. Plug-ins
+# fire theirs within the first seconds of start-up, while the boot animation is
+# still up, so everything sent this early is dropped.
+const STARTUP_GRACE_MS := 30000
 
 # Keep around a history of notifications
 var _max_history := settings_manager.get_value("general.notification", "max_history", 5) as int
 var _history := [] as Array[Notification]
 var _queue := [] as Array[Notification]
+var _held := [] as Array[Notification]
 var ready := false
 var logger := Log.get_logger("NotificationManager")
 
@@ -75,6 +83,32 @@ func next() -> Notification:
 
 # Adds the given notification to the queue
 func _queue_notification(notify: Notification):
+	# The boot animation and the PIN lock screen must stay clean: anything
+	# sent while the machine is still starting up is dropped outright, and
+	# anything sent while the lock shows is held for after the unlock.
+	if Time.get_ticks_msec() < STARTUP_GRACE_MS:
+		logger.info("Dropping notification during start-up: " + notify.text)
+		return
+	if menu_state_machine.has_state(pin_lock_state):
+		if not pin_lock_state.state_removed.is_connected(_on_pin_lock_cleared):
+			pin_lock_state.state_removed.connect(_on_pin_lock_cleared)
+		_held.push_back(notify)
+		logger.info("Holding notification behind PIN lock: " + notify.text)
+		return
+	_enqueue_notification(notify)
+
+
+## Releases notifications that arrived while the PIN lock was showing
+func _on_pin_lock_cleared() -> void:
+	pin_lock_state.state_removed.disconnect(_on_pin_lock_cleared)
+	logger.info("Releasing %d notifications held behind PIN lock" % _held.size())
+	for notify in _held:
+		_enqueue_notification(notify)
+	_held.clear()
+
+
+# Puts the notification into the visible queue
+func _enqueue_notification(notify: Notification):
 	logger.debug("Queueing notification: " + notify.text)
 	_queue.push_back(notify)
 	notification_queued.emit(notify)

@@ -9,6 +9,7 @@ Icon mapping for input devices
 | ---- | ---- | ------- |
 | [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [name](./#name) |  |
 | [PackedStringArray](https://docs.godotengine.org/en/stable/classes/class_packedstringarray.html) | [device_names](./#device_names) |  |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [nintendo_layout](./#nintendo_layout) | false |
 | [Texture](https://docs.godotengine.org/en/stable/classes/class_texture.html) | [diagram](./#diagram) |  |
 | [Texture](https://docs.godotengine.org/en/stable/classes/class_texture.html) | [north](./#north) |  |
 | [Texture](https://docs.godotengine.org/en/stable/classes/class_texture.html) | [south](./#south) |  |
@@ -84,6 +85,13 @@ Name of the icon mapping
 
 
 Input device names to match
+### `nintendo_layout`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) nintendo_layout = <span style="color: red;">false</span>
+
+
+Whether this mapping uses the Nintendo face-button layout, where the face buttons Godot exposes as X and Y sit at the north and west positions instead of the Xbox west and north positions. [InputIconManager](../InputIconManager) swaps index-based paths (i.e. "joypad/x", "joypad/y") for these mappings so hints advertise the button the user actually presses.
 ### `diagram`
 
 

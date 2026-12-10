@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3 uid="uid://dsgrw1grwef4m"]
+[gd_scene load_steps=26 format=3 uid="uid://dsgrw1grwef4m"]
 
 [ext_resource type="Script" uid="uid://ejpisu6rcbxp" path="res://core/ui/card_ui/settings/general_settings_menu.gd" id="1_if7xt"]
 [ext_resource type="PackedScene" uid="uid://c6fg6uvng0ovi" path="res://core/systems/input/input_watcher.tscn" id="2_b5gbi"]
@@ -23,6 +23,7 @@
 [ext_resource type="Theme" uid="uid://ddqvfbno2i1n4" path="res://assets/themes/card_ui-darksoul.tres" id="12_m1lrx"]
 [ext_resource type="Theme" uid="uid://de64j20kxm1k1" path="res://assets/themes/card_ui-water-vapor.tres" id="13_2j54j"]
 [ext_resource type="Theme" uid="uid://cw7auu2ayqnp8" path="res://assets/themes/card_ui-mountain.tres" id="14_wt0wj"]
+[ext_resource type="Script" path="res://core/ui/common/settings/battery_charge_menu.gd" id="15_battc"]
 
 [node name="GeneralSettings" type="ScrollContainer" groups=["menu", "settings_general_menu"]]
 anchors_preset = 15
@@ -122,7 +123,7 @@ layout_mode = 2
 title = "Language"
 description = "System language"
 
-[node name="ThemeLabel" parent="MarginContainer/VBoxContainer/UpdateSection" instance=ExtResource("8_2m3jw")]
+[node name="ThemeLabel" parent="MarginContainer/VBoxContainer" instance=ExtResource("8_2m3jw")]
 layout_mode = 2
 text = "Theme"
 
@@ -135,8 +136,8 @@ theme_override_constants/v_separation = 10
 [node name="FocusGroup" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
 current_focus = NodePath("../ThemeDraculaButton")
 wrap_focus = false
-focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
-focus_neighbor_top = NodePath("../../VBoxContainer/FocusGroup")
+focus_neighbor_bottom = NodePath("../../PowerSection/FocusGroup")
+focus_neighbor_top = NodePath("../../UpdateSection/FocusGroup")
 
 [node name="ThemeDraculaButton" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" instance=ExtResource("7_qenel")]
 custom_minimum_size = Vector2(158, 0)
@@ -178,6 +179,120 @@ text = "Mountain"
 theme = ExtResource("14_wt0wj")
 on_signal = "button_up"
 
+[node name="PowerSection" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="FocusGroup" parent="MarginContainer/VBoxContainer/PowerSection" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
+current_focus = NodePath("../DimAfterDropdown")
+wrap_focus = false
+focus_neighbor_top = NodePath("../../ThemeButtonContainer/FocusGroup")
+focus_neighbor_bottom = NodePath("../../PinSection/FocusGroup")
+
+[node name="PowerLabel" parent="MarginContainer/VBoxContainer/PowerSection" instance=ExtResource("5_caxj0")]
+layout_mode = 2
+text = "Power"
+
+[node name="DimAfterDropdown" parent="MarginContainer/VBoxContainer/PowerSection" instance=ExtResource("8_r15pa")]
+unique_name_in_owner = true
+layout_mode = 2
+title = "Dim screen after"
+description = "Lower the screen brightness after this much inactivity"
+
+[node name="LockAfterDropdown" parent="MarginContainer/VBoxContainer/PowerSection" instance=ExtResource("8_r15pa")]
+unique_name_in_owner = true
+layout_mode = 2
+title = "Lock after"
+description = "Show the PIN lock screen after this much inactivity. Requires a PIN"
+
+[node name="SuspendAfterDropdown" parent="MarginContainer/VBoxContainer/PowerSection" instance=ExtResource("8_r15pa")]
+unique_name_in_owner = true
+layout_mode = 2
+title = "Suspend after"
+description = "Suspend the device after this much inactivity, showing the lock screen first"
+
+[node name="SuspendChargingToggle" parent="MarginContainer/VBoxContainer/PowerSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Suspend while plugged in"
+separator_visible = false
+description = "Keep auto suspend running while the device is charging"
+
+[node name="ChargeLimitDropdown" parent="MarginContainer/VBoxContainer/PowerSection" instance=ExtResource("8_r15pa")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+title = "Charge limit"
+description = "Stopping charging at 80% slows battery wear when the device is often plugged in"
+
+[node name="ChargeStatusLabel" type="Label" parent="MarginContainer/VBoxContainer/PowerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="ChargeErrorLabel" type="Label" parent="MarginContainer/VBoxContainer/PowerSection"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+theme_override_colors/font_color = Color(1, 0.45, 0.45, 1)
+theme_override_font_sizes/font_size = 16
+
+[node name="BatteryCharge" type="Node" parent="MarginContainer/VBoxContainer/PowerSection"]
+script = ExtResource("15_battc")
+
+[node name="PinSection" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="FocusGroup" parent="MarginContainer/VBoxContainer/PinSection" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
+current_focus = NodePath("../PinToggle")
+wrap_focus = false
+focus_neighbor_top = NodePath("../../PowerSection/FocusGroup")
+focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
+
+[node name="PinLockLabel" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("5_caxj0")]
+layout_mode = 2
+text = "Security"
+
+[node name="PinToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Require PIN on start and wake"
+separator_visible = false
+description = "Ask for the 6-digit PIN when the device boots or resumes from suspend"
+
+[node name="DesktopLockToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Require PIN when switching to desktop"
+separator_visible = false
+description = "Ask for the PIN before leaving gaming mode for the desktop session"
+
+[node name="ShowPinToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Show PIN digits"
+separator_visible = false
+description = "Show the digits as they are typed on the lock screen instead of hiding them"
+
+[node name="SetPinButton" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("12_3b8j5")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "PIN code"
+button_text = "Set PIN"
+
+[node name="RemovePinButton" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("12_3b8j5")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "PIN code"
+button_text = "Remove PIN"
+show_label = false
+visible = false
+
 [node name="VBoxContainer3" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
 layout_mode = 2
 theme_override_constants/separation = 10
@@ -185,7 +300,7 @@ theme_override_constants/separation = 10
 [node name="FocusGroup" parent="MarginContainer/VBoxContainer/VBoxContainer3" node_paths=PackedStringArray("current_focus", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
 current_focus = NodePath("../ClientVersionText")
 wrap_focus = false
-focus_neighbor_top = NodePath("../../ThemeButtonContainer/FocusGroup")
+focus_neighbor_top = NodePath("../../PinSection/FocusGroup")
 
 [node name="HSeparator3" type="HSeparator" parent="MarginContainer/VBoxContainer/VBoxContainer3"]
 layout_mode = 2

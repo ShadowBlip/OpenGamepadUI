@@ -1,4 +1,5 @@
 pub mod adapter;
+pub mod agent;
 pub mod device;
 
 use std::{
@@ -291,6 +292,36 @@ async fn run(tx: Sender<Signal>) -> Result<(), RunError> {
     log::debug!("Spawning Bluez tasks");
     // Establish a connection to the system bus
     let conn = get_dbus_system().await?;
+
+    // Spawn a task to keep a pairing agent registered with bluez. Without
+    // an agent, bluez refuses all pairing requests.
+    let agent_conn = conn.clone();
+    RUNTIME.spawn(async move {
+        if let Err(e) = agent::export_pairing_agent(&agent_conn).await {
+            log::error!("Failed to export bluetooth pairing agent: {e}");
+            return;
+        }
+        let mut registered = false;
+        loop {
+            match agent::register_pairing_agent(&agent_conn).await {
+                Ok(()) => {
+                    if !registered {
+                        log::info!("Registered bluetooth pairing agent");
+                        registered = true;
+                    }
+                }
+                Err(e) => {
+                    if registered {
+                        log::info!("Bluetooth pairing agent registration lost: {e}");
+                    } else {
+                        log::debug!("Bluetooth pairing agent not registered: {e}");
+                    }
+                    registered = false;
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    });
 
     // Spawn a task to listen for Bluez start/stop
     let dbus_conn = conn.clone();

@@ -105,6 +105,12 @@ func _ready() -> void:
 	
 
 func _on_gui_input(event: InputEvent) -> void:
+	# A finger tap opens the keyboard right away: touch events do not follow
+	# the gamepad focus path, so waiting for has_focus() would show nothing.
+	if event is InputEventScreenTouch and event.pressed:
+		line_edit.grab_focus()
+		keyboard.open(keyboard_context)
+		return
 	if not line_edit.has_focus():
 		return
 	if event.is_action_released("ogui_south"):

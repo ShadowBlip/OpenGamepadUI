@@ -17,6 +17,8 @@
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [show_only](./#show_only) | 0 |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [force_type](./#force_type) | 0 |
 | [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [force_mapping](./#force_mapping) | "" |
+| [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [tap_action](./#tap_action) | "" |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [text_right](./#text_right) | false |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [max_width](./#max_width) | 40 |
 
 
@@ -105,6 +107,20 @@ Force the icon to always show the given type of icon
 
 
 Force using the given icon mapping for a particular device
+### `tap_action`
+
+
+[String](https://docs.godotengine.org/en/stable/classes/class_string.html) tap_action = <span style="color: red;">""</span>
+
+
+When set, the icon reacts to touch/click by pressing this input action, so on screen hints can drive the same logic as the hardware button
+### `text_right`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) text_right = <span style="color: red;">false</span>
+
+
+Show the text to the right of the icons instead of the left
 ### `max_width`
 
 

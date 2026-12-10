@@ -34,11 +34,13 @@
 | Returns | Signature |
 | ------- | --------- |
 | void | [cancel_pairing](./#cancel_pairing)() |
+| void | [connect_async](./#connect_async)() |
 | void | [connect_to](./#connect_to)() |
 | void | [connect_to_profile](./#connect_to_profile)(uuid: [String](https://docs.godotengine.org/en/stable/classes/class_string.html)) |
 | void | [disconnect_from](./#disconnect_from)() |
 | void | [disconnect_from_profile](./#disconnect_from_profile)(uuid: [String](https://docs.godotengine.org/en/stable/classes/class_string.html)) |
 | void | [pair](./#pair)() |
+| void | [pair_async](./#pair_async)() |
 
 
 ------------------
@@ -250,6 +252,15 @@ void **cancel_pairing**()
 !!! note
     There is currently no description for this method. Please help us by contributing one!
 
+### `connect_async()`
+
+
+void **connect_async**()
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
 ### `connect_to()`
 
 
@@ -290,6 +301,15 @@ void **disconnect_from_profile**(uuid: [String](https://docs.godotengine.org/en/
 
 
 void **pair**()
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
+### `pair_async()`
+
+
+void **pair_async**()
 
 
 !!! note

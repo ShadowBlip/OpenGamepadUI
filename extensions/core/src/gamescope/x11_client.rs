@@ -1101,9 +1101,18 @@ impl GamescopeXWayland {
     }
 
     /// Request a screenshot from Gamescope
+    ///
+    /// `screenshot_type` selects what is captured, matching the
+    /// `gamescope_control.screenshot_type` enum: 1 = base plane only (the
+    /// game), 2 = game + overlays, 3 = full composition, 4 = the on-screen
+    /// buffer.
     #[func]
-    fn request_screenshot(&self) {
-        if let Err(e) = self.xwayland.request_screenshot() {
+    fn request_screenshot(&self, screenshot_type: i64) {
+        if let Err(e) = self.xwayland.set_xprop(
+            self.root_window_id,
+            GamescopeAtom::RequestScreenshot,
+            vec![screenshot_type as u32],
+        ) {
             log::debug!("Failed to request screenshot: {e:?}");
         }
     }

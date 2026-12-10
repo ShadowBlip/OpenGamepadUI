@@ -54,6 +54,7 @@ text = "Audio"
 
 [node name="HSeparator" type="HSeparator" parent="VBoxContainer"]
 layout_mode = 2
+focus_mode = 0
 
 [node name="VolumeSlider" parent="VBoxContainer" instance=ExtResource("2_qsi2y")]
 unique_name_in_owner = true
@@ -68,24 +69,21 @@ title = "Output Device"
 description = ""
 
 [node name="HSeparator2" type="HSeparator" parent="VBoxContainer"]
-visible = false
 layout_mode = 2
+focus_mode = 0
 
 [node name="MicLabel" parent="VBoxContainer" instance=ExtResource("1_x5cm4")]
-visible = false
 layout_mode = 2
 text = "Microphone"
 
 [node name="MicVolumeSlider" parent="VBoxContainer" instance=ExtResource("2_qsi2y")]
 unique_name_in_owner = true
-visible = false
 layout_mode = 2
 text = "Volume"
 step = 5.0
 
 [node name="InputDevice" parent="VBoxContainer" instance=ExtResource("3_pixnq")]
 unique_name_in_owner = true
-visible = false
 layout_mode = 2
 title = "Input Device"
 description = ""

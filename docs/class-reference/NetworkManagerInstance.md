@@ -16,7 +16,10 @@
 
 | Returns | Signature |
 | ------- | --------- |
+| void | [deactivate_connection](./#deactivate_connection)(connection: [NetworkActiveConnection](../NetworkActiveConnection)) |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [delete_wireless_connection](./#delete_wireless_connection)(ssid: [String](https://docs.godotengine.org/en/stable/classes/class_string.html)) |
 | [NetworkDevice[]](../NetworkDevice) | [get_devices](./#get_devices)() |
+| [PackedStringArray](https://docs.godotengine.org/en/stable/classes/class_packedstringarray.html) | [get_saved_wireless_ssids](./#get_saved_wireless_ssids)() |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [is_running](./#is_running)() |
 | void | [process](./#process)() |
 
@@ -68,10 +71,37 @@
 
 ## Method Descriptions
 
+### `deactivate_connection()`
+
+
+void **deactivate_connection**(connection: [NetworkActiveConnection](../NetworkActiveConnection))
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
+### `delete_wireless_connection()`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **delete_wireless_connection**(ssid: [String](https://docs.godotengine.org/en/stable/classes/class_string.html))
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
 ### `get_devices()`
 
 
 [NetworkDevice[]](../NetworkDevice) **get_devices**()
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
+### `get_saved_wireless_ssids()`
+
+
+[PackedStringArray](https://docs.godotengine.org/en/stable/classes/class_packedstringarray.html) **get_saved_wireless_ssids**()
 
 
 !!! note
