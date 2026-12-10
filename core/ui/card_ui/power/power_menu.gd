@@ -7,6 +7,7 @@ var power_state := load("res://assets/state/states/power_menu.tres") as State
 var logger := Log.get_logger("PowerMenu")
 
 @onready var focus_group := $%FocusGroup
+@onready var lock_button := $%LockButton
 @onready var suspend_button := $%SuspendButton
 @onready var reboot_button := $%RebootButton
 @onready var shutdown_button := $%ShutdownButton
@@ -17,6 +18,7 @@ var logger := Log.get_logger("PowerMenu")
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	power_state.state_entered.connect(_on_state_entered)
+	lock_button.button_up.connect(_on_lock)
 	suspend_button.button_down.connect(_on_systemctl_cmd.bind("suspend"))
 	shutdown_button.button_down.connect(_on_systemctl_cmd.bind("poweroff"))
 	reboot_button.button_down.connect(_on_systemctl_cmd.bind("reboot"))
@@ -25,8 +27,26 @@ func _ready() -> void:
 
 
 func _on_state_entered(_from: State) -> void:
+	# Locking only makes sense once a PIN is configured.
+	lock_button.visible = PinLock.is_enabled()
 	if focus_group:
 		focus_group.grab_focus()
+
+
+# Present the PIN screen immediately without suspending, like Win+L.
+# The push is deferred so closing this popup cannot drop the lock state
+# on the same frame; the lock screen simply covers the menus underneath.
+func _on_lock() -> void:
+	logger.info("Lock requested from power menu")
+	state_machine.clear_states()
+	call_deferred("_push_lock")
+
+
+func _push_lock() -> void:
+	PinLock.lock_now()
+	var sm := load("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+	var lock_state := load("res://assets/state/states/pin_lock.tres") as State
+	logger.info("Lock state active: %s" % ("yes" if sm.has_state(lock_state) else "NO"))
 
 
 func _on_systemctl_cmd(command: String) -> void:

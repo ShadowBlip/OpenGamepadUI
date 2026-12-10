@@ -53,6 +53,12 @@ func _on_entered() -> void:
 	_context.submitted.connect(_on_submitted)
 	keyboard_instance.set_context(_context)
 	logger.info("Context set, target:", _context.target)
+	# Privacy mode: advertise the controller mapping with button glyphs and
+	# hide the focus highlight so typing reveals nothing; normal mode keeps
+	# the focus ring and default key icons.
+	var privacy := PinLock.privacy_mode()
+	osk.set_joypad_glyphs_visible(privacy)
+	osk.set_focus_highlight_visible(not privacy)
 	# Grab focus on the first key of the numpad.
 	osk.open()
 
@@ -134,6 +140,11 @@ func _on_wrong_pin() -> void:
 # the button the ring is on, or submits the PIN when nothing is selected.
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+
+	# Privacy mode takes over all controller input first: mapped buttons type
+	# digits, everything that could move or reveal the focus ring is eaten.
+	if PinLock.privacy_mode() and _privacy_input(event):
 		return
 
 	# Direction navigation comes first. is_action_pressed() matches both the
@@ -262,6 +273,50 @@ func _pad_button_for_text(char: String) -> Button:
 		if (button as Button).text == char:
 			return button as Button
 	return null
+
+
+# Privacy mode controller input: mapped buttons type PIN digits (the release
+# is consumed with the press so the keypad's own gamepad shortcuts cannot
+# fire), Enter submits, and A or any navigation event is eaten to keep the
+# focus ring from moving or highlighting. Returns true when handled.
+func _privacy_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			get_viewport().set_input_as_handled()
+			_try_submit()
+			return true
+		# Other keys keep using the normal typing paths.
+		return false
+	var privacy_key := PinLock.privacy_key_for(event)
+	if privacy_key != "":
+		get_viewport().set_input_as_handled()
+		if event.pressed:
+			_privacy_type(privacy_key)
+		return true
+	if (
+		event.is_action_pressed("ui_accept")
+		or event.is_action_pressed("ogui_south")
+		or event.is_action_pressed("ui_left")
+		or event.is_action_pressed("ui_right")
+		or event.is_action_pressed("ui_up")
+		or event.is_action_pressed("ui_down")
+	):
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+# Types a mapped button's digit, or deletes with the back button, mirroring
+# the physical keyboard path below.
+func _privacy_type(key: String) -> void:
+	if _cooldown:
+		return
+	if key == "back":
+		pin_field.delete_char_at_caret()
+		return
+	if pin_field.text.length() < 6:
+		pin_field.insert_text_at_caret(key)
+		pin_field.text_changed.emit(pin_field.text)
 
 
 func _unhandled_input(event: InputEvent) -> void:

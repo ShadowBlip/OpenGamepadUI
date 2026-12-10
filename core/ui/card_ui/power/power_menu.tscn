@@ -108,6 +108,12 @@ layout_mode = 2
 text = "Power"
 horizontal_alignment = 1
 
+[node name="LockButton" parent="PanelContainer/MarginContainer/VBoxContainer" instance=ExtResource("12_2pwjc")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Lock"
+click_focuses = false
+
 [node name="SuspendButton" parent="PanelContainer/MarginContainer/VBoxContainer" instance=ExtResource("12_2pwjc")]
 unique_name_in_owner = true
 layout_mode = 2

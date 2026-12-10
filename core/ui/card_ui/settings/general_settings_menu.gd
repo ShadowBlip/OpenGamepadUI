@@ -22,6 +22,7 @@ var logger := Log.get_logger("GeneralSettings")
 @onready var update_button := $%UpdateButton
 @onready var themes_container := $%ThemeButtonContainer
 @onready var pin_toggle := $%PinToggle
+@onready var privacy_toggle := $%PrivacyToggle
 @onready var set_pin_button := $%SetPinButton
 @onready var remove_pin_button := $%RemovePinButton
 
@@ -126,8 +127,10 @@ func _ready() -> void:
 
 	# Configure the PIN lock controls
 	pin_toggle.button_pressed = PinLock.is_enabled()
+	privacy_toggle.button_pressed = PinLock.privacy_mode()
 	_refresh_pin_buttons()
 	pin_toggle.toggled.connect(_on_pin_lock_toggled)
+	privacy_toggle.toggled.connect(_on_privacy_toggled)
 	set_pin_button.pressed.connect(_open_pin_setup.bind(false))
 	remove_pin_button.pressed.connect(_open_pin_setup.bind(true))
 
@@ -250,6 +253,11 @@ func _on_pin_lock_toggled(toggled: bool) -> void:
 		_open_pin_setup(false)
 		return
 	PinLock.set_enabled(toggled)
+
+
+# Reacts to the "Controller PIN entry" toggle (privacy mode).
+func _on_privacy_toggled(toggled: bool) -> void:
+	PinLock.set_privacy_mode(toggled)
 
 
 # Opens the full-screen PIN dialog above everything. When a code is already

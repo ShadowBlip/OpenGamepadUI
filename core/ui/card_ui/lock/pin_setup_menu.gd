@@ -9,12 +9,15 @@ class_name PinSetupMenu
 ## for MODE_REMOVE the lock is cleared as soon as the current code matches.
 ## The dialog can be dismissed at any time with the cancel button, the
 ## gamepad B button, or the Escape key, which leaves the previous
-## configuration untouched.
+## configuration untouched. In privacy mode B types backspace instead, so
+## holding it for B_HOLD_CANCEL_MS cancels the dialog.
 
 ## Asking for a new code (enter + confirm).
 const MODE_CHANGE := 0
 ## Removing the stored code after verifying it.
 const MODE_REMOVE := 1
+## How long B must be held in privacy mode to cancel the dialog.
+const B_HOLD_CANCEL_MS := 600
 
 ## Which operation this dialog performs. Must be set before adding the
 ## dialog to the tree (in _ready it is read to build the first stage).
@@ -33,6 +36,9 @@ var _first_pin := ""
 var _done := false
 # Set while an error message is displayed and input is paused.
 var _busy := false
+# Time the privacy-mode B press started; on release a short press deletes a
+# digit and a long one cancels the dialog. See _privacy_back and _process.
+var _back_press_ms := 0
 # The numpad key the focus ring was on before touch/mouse/keyboard input
 # hid it; see the matching logic in the lock menu.
 var _ring_key: Control
@@ -42,7 +48,8 @@ var logger := Log.get_logger("PinSetupMenu", Log.LEVEL.INFO)
 @onready var pin_field := $%PinInput as LineEdit
 @onready var msg_label := $%MsgLabel as Label
 @onready var title_label := $%TitleLabel as Label
-@onready var cancel_button := $%CancelButton as Button
+@onready var cancel_button := $%CancelButton as CardButton
+@onready var input_manager := get_tree().get_first_node_in_group("input_manager") as InputManager
 
 
 func _ready() -> void:
@@ -69,6 +76,14 @@ func _ready() -> void:
 	_context.submitted.connect(_on_submitted)
 	keyboard_instance.set_context(_context)
 	logger.info("Setup dialog opened")
+	# Privacy mode visuals, same as the lock menu: button glyphs on the keys,
+	# no focus highlight while typing. B deletes instead of closing, so the
+	# on-screen Cancel button advertises the long press that still does.
+	var privacy := PinLock.privacy_mode()
+	osk.set_joypad_glyphs_visible(privacy)
+	osk.set_focus_highlight_visible(not privacy)
+	if privacy:
+		cancel_button.text = "Cancel (hold B)"
 	osk.open()
 
 
@@ -184,6 +199,12 @@ func _input(event: InputEvent) -> void:
 	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not event.has_meta("dbus_path"):
 		if input_plumber.is_running():
 			return
+
+	# Privacy mode takes over all controller input before the back check:
+	# mapped buttons type (B deletes, or cancels when held), so Escape and
+	# the Cancel button are the only other ways out of the dialog.
+	if PinLock.privacy_mode() and _privacy_input(event):
+		return
 
 	# B / Escape / the on-screen Cancel button dismiss the dialog. The event
 	# is swallowed so the settings menu behind does not also go back.
@@ -313,6 +334,87 @@ func _pad_button_for_text(char: String) -> Button:
 		if (button as Button).text == char:
 			return button as Button
 	return null
+
+
+# Privacy mode controller input, mirroring the lock menu: mapped buttons type
+# (backspace deletes), Enter acts as the on-screen submit, and A or any
+# navigation event is eaten so the focus ring cannot move or highlight.
+# Returns true when the event was consumed.
+func _privacy_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
+			get_viewport().set_input_as_handled()
+			if not _busy:
+				_on_submitted()
+			return true
+		# Other keys keep using the normal typing paths.
+		return false
+	var privacy_key := PinLock.privacy_key_for(event)
+	if privacy_key != "":
+		get_viewport().set_input_as_handled()
+		if privacy_key == "back":
+			_privacy_back(event)
+		elif event.pressed:
+			_privacy_type(privacy_key)
+		return true
+	if (
+		event.is_action_pressed("ui_accept")
+		or event.is_action_pressed("ogui_south")
+		or event.is_action_pressed("ui_left")
+		or event.is_action_pressed("ui_right")
+		or event.is_action_pressed("ui_up")
+		or event.is_action_pressed("ui_down")
+	):
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+# Types a mapped button's digit, mirroring the physical keyboard path in
+# _unhandled_input.
+func _privacy_type(key: String) -> void:
+	if _busy or _done:
+		return
+	if pin_field.text.length() < 6:
+		pin_field.insert_text_at_caret(key)
+		pin_field.text_changed.emit(pin_field.text)
+
+
+# B in privacy mode: the press is remembered, the release decides.
+func _privacy_back(event: InputEvent) -> void:
+	if event.pressed:
+		_back_press_ms = Time.get_ticks_msec()
+		return
+	_finish_back_press()
+
+
+# Short press deletes a digit; holding past B_HOLD_CANCEL_MS cancels the
+# dialog. Deciding on release means a long press to cancel never also
+# deletes. Also called from _process for the case where the release event
+# is never dispatched to the dialog.
+func _finish_back_press() -> void:
+	if _back_press_ms == 0:
+		return
+	var held := Time.get_ticks_msec() - _back_press_ms
+	_back_press_ms = 0
+	if held >= B_HOLD_CANCEL_MS:
+		_close()
+		return
+	if not _busy and not _done:
+		pin_field.delete_char_at_caret()
+
+
+# Godot can drop the injected button-release action InputPlumber sends before
+# it reaches _input, so when InputPlumber is running the dialog also watches
+# the input manager's pressed-actions table, which sees every release.
+func _process(_delta: float) -> void:
+	if _back_press_ms == 0 or not input_plumber.is_running():
+		return
+	if input_manager == null:
+		return
+	if input_manager.actions_pressed.get(PinLock.PRIVACY_BACK_ACTION, false):
+		return
+	_finish_back_press()
 
 
 func _is_back(event: InputEvent) -> bool:
