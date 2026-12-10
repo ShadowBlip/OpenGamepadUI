@@ -14,6 +14,10 @@ class_name InputManager
 ## Reference to the on-screen keyboard instance to open when the OSK action is
 ## pressed.
 var osk := load("res://core/global/keyboard_instance.tres") as KeyboardInstance
+## The menu state machine, used to detect when the PIN lock is displayed.
+var menu_state_machine := preload("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+## The state which displays the PIN lock menu.
+var pin_lock_state := preload("res://assets/state/states/pin_lock.tres") as State
 
 ## The audio manager to use to adjust the audio when audio input events happen.
 var audio_manager := load("res://core/global/audio_manager.tres") as AudioManager
@@ -35,6 +39,16 @@ var popup_state := preload("res://assets/state/states/popup.tres") as State
 
 ## Map of pressed actions to prevent double inputs
 var actions_pressed := {}
+
+## Time in milliseconds that the guide button may stay pressed before the
+## stuck press watchdog treats it as a dropped release. Some controllers
+## reset their Bluetooth connection when the guide button is held too long
+## (mode-switch pads), which means the release event never arrives and every
+## later event would be swallowed while the button is "held".
+const GUIDE_STUCK_HOLD_MS := 5000
+
+## Time the current guide press started, used by the stuck press watchdog.
+var _guide_held_ms := -1 - GUIDE_STUCK_HOLD_MS
 
 ## Number of currently pressed touches
 var current_touches := 0
@@ -167,6 +181,18 @@ func _input(event: InputEvent) -> void:
 				new_focus.grab_focus.call_deferred()
 				return
 
+	# Swallow system menu actions while the PIN lock menu is displayed
+	if menu_state_machine.has_state(pin_lock_state):
+		if (
+			event.is_action("ogui_guide")
+			or event.is_action("ogui_qb")
+			or event.is_action("ogui_osk")
+			or event.is_action("ogui_menu")
+			or event.is_action("ogui_power")
+		):
+			get_viewport().set_input_as_handled()
+			return
+
 	# Handle guide button inputs
 	if event.is_action("ogui_guide"):
 		_guide_input(event)
@@ -214,20 +240,29 @@ func _input(event: InputEvent) -> void:
 
 	# Handle inputs when the guide button is being held
 	if is_action_pressed("ogui_guide"):
-		# Prevent ALL input from propagating if guide is held!
-		get_viewport().set_input_as_handled()
-		logger.debug("Additional action while guide wad pressed.")
-		# OSK
-		if event.is_action_pressed("ogui_north"):
-			logger.debug("North. Trigger OSK")
-			action_press(dbus_path, "ogui_osk")
-			action_press(dbus_path, "ogui_guide_action")
-		# Quick Bar
-		if event.is_action_pressed("ogui_south"):
-			logger.debug("Trigger QB")
-			action_press(dbus_path, "ogui_qb")
-			action_press(dbus_path, "ogui_guide_action")
-		return
+		# Stuck press watchdog: if controllers drop the guide release event
+		# (e.g. mode-switch pads that reset their connection on a long guide
+		# hold), every event from then on would be swallowed here. Treat the
+		# button as released once it has been held for an implausible time.
+		if Time.get_ticks_msec() - _guide_held_ms > GUIDE_STUCK_HOLD_MS:
+			logger.warning("Guide held for too long, assuming dropped release. Releasing.")
+			actions_pressed["ogui_guide"] = false
+			Input.action_release("ogui_guide")
+		else:
+			# Prevent ALL input from propagating if guide is held!
+			get_viewport().set_input_as_handled()
+			logger.debug("Additional action while guide wad pressed.")
+			# OSK
+			if event.is_action_pressed("ogui_north"):
+				logger.debug("North. Trigger OSK")
+				action_press(dbus_path, "ogui_osk")
+				action_press(dbus_path, "ogui_guide_action")
+			# Quick Bar
+			if event.is_action_pressed("ogui_south"):
+				logger.debug("Trigger QB")
+				action_press(dbus_path, "ogui_qb")
+				action_press(dbus_path, "ogui_guide_action")
+			return
 
 	if event.is_action_pressed("ogui_south"):
 		logger.debug("South pressed on its own.")
@@ -261,6 +296,7 @@ func _guide_input(event: InputEvent) -> void:
 	# Only act on release events
 	if event.is_pressed():
 		logger.debug("Guide pressed. Waiting for additional events.")
+		_guide_held_ms = Time.get_ticks_msec()
 		# Set the gamepad profile to the global default so we can capture button events.
 		# This ensures that we use the global profile and not the game's input profile for
 		# processing guide button combos and navigating the menu.
@@ -286,6 +322,11 @@ func _main_menu_input(event: InputEvent) -> void:
 	if event.is_pressed():
 		return
 
+	# The menu leads to the game launcher, so it must not open on top of
+	# the PIN lock screen.
+	if PinLock.is_locked():
+		return
+
 	# Open the main menu
 	var state := popup_state_machine.current_state()
 
@@ -301,6 +342,11 @@ func _main_menu_input(event: InputEvent) -> void:
 func _on_quick_bar_open(event: InputEvent) -> void:
 	# Only act on press events
 	if not event.is_pressed():
+		return
+
+	# Like the main menu, the quick bar must stay closed while the device
+	# is PIN locked.
+	if PinLock.is_locked():
 		return
 
 	var state := popup_state_machine.current_state()

@@ -83,6 +83,14 @@ func _on_suspend_timer_timeout() -> void:
 		return
 		
 	logger.info("Suspending due to inactivity")
+	# Lock the device as part of suspending so the PIN screen is already
+	# displayed before the system sleeps, not only once it wakes up.
+	PinLock.lock_now()
+	# Do not sleep until the lock screen has actually been presented: wait
+	# for the next frames to finish drawing so the display can never show
+	# anything other than the PIN screen when it powers off.
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
 	var output := []
 	if OS.execute("systemctl", ["suspend"], output) != OK:
 		logger.warn("Failed to suspend: '" + output[0] + "'")
