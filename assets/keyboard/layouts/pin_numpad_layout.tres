@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="KeyboardLayout" uid="uid://c1numpad7l3y" load_steps=28 format=3]
+[gd_resource type="Resource" script_class="KeyboardLayout" uid="uid://c1numpad7l3y" load_steps=26 format=3]
 
 [ext_resource type="Script" uid="uid://dl3tdd7pmccg3" path="res://core/ui/common/osk/keyboard_key_config.gd" id="1_k8x2p"]
 [ext_resource type="Script" uid="uid://dtgj1cr6s6g3b" path="res://core/ui/common/osk/keyboard_row.gd" id="2_r7m4w"]
@@ -115,17 +115,9 @@ script = ExtResource("1_k8x2p")
 input = SubResource("InputEventKey_0000c")
 stretch_ratio = 2.0
 
-[sub_resource type="InputEventKey" id="InputEventKey_0003d"]
-device = -1
-keycode = 4194309
-
-[sub_resource type="Resource" id="Resource_0d"]
-script = ExtResource("1_k8x2p")
-input = SubResource("InputEventKey_0003d")
-
 [sub_resource type="Resource" id="Resource_row4"]
 script = ExtResource("2_r7m4w")
-entries = Array[ExtResource("1_k8x2p")]([SubResource("Resource_0a"), SubResource("Resource_0c"), SubResource("Resource_0d")])
+entries = Array[ExtResource("1_k8x2p")]([SubResource("Resource_0a"), SubResource("Resource_0c")])
 
 [resource]
 script = ExtResource("3_l5t9j")
