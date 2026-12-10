@@ -36,6 +36,7 @@
 script = ExtResource("1_a16bb")
 name = "Joycon"
 device_names = PackedStringArray("Joy-Con")
+nintendo_layout = true
 north = ExtResource("3_ae6nc")
 south = ExtResource("5_jpu3i")
 east = ExtResource("1_bwo1l")
