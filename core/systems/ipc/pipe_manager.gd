@@ -11,6 +11,7 @@ class_name PipeManager
 ##   - [code]ogui://run/<game name>[/code]: launch a library game[br]
 ##   - [code]ogui://notify/<message>[/code]: show a notification[br]
 ##   - [code]ogui://ui/<menu|quick|osk>[/code]: toggle a UI popup[br]
+##   - [code]ogui://screenshot[/code]: capture the current screen[br]
 ##   - [code]ogui://lock[/code]: show the PIN lock screen[br]
 ##   - [code]ogui://unlock/<pin>[/code]: unlock with the given PIN[br][br]
 ##
@@ -30,6 +31,7 @@ signal line_written(line: String)
 var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
 var library_manager := load("res://core/global/library_manager.tres") as LibraryManager
 var notification_manager := load("res://core/global/notification_manager.tres") as NotificationManager
+var screenshot_manager := load("res://core/systems/screenshot/screenshot_manager.tres") as ScreenshotManager
 var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
 
 ## Reference to the on-screen keyboard instance used by the ui/osk command.
@@ -148,6 +150,8 @@ func _handle_uri_request(uri: String) -> void:
 			_handle_notify_cmd(parts)
 		"ui":
 			_handle_ui_cmd(parts)
+		"screenshot":
+			_handle_screenshot_cmd()
 		"lock":
 			_handle_lock_cmd()
 		"unlock":
@@ -218,6 +222,11 @@ func _handle_notify_cmd(args: Array[String]) -> void:
 		return
 	var notify := Notification.new("/".join(args))
 	notification_manager.show(notify)
+
+
+## Captures a screenshot of the current screen: ogui://screenshot
+func _handle_screenshot_cmd() -> void:
+	screenshot_manager.take_screenshot()
 
 
 ## Raises the PIN lock screen: ogui://lock. Only works while a PIN lock is

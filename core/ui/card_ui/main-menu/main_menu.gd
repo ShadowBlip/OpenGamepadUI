@@ -4,7 +4,6 @@ const RunningGameCard := preload("res://core/ui/card_ui/navigation/running_game_
 const running_card_scene := preload("res://core/ui/card_ui/navigation/running_game_card.tscn")
 
 var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
-var screenshot_manager := load("res://core/systems/screenshot/screenshot_manager.tres") as ScreenshotManager
 var state_machine := preload("res://assets/state/state_machines/global_state_machine.tres") as StateMachine
 var main_menu_state := preload("res://assets/state/states/main_menu.tres") as State
 var in_game_menu_state := preload("res://assets/state/states/in_game_menu.tres") as State
@@ -12,7 +11,6 @@ var menu_focus := preload("res://core/ui/card_ui/main-menu/main_menu_focus.tres"
 
 @onready var button_container := $%ButtonContainer
 @onready var focus_group := $%FocusGroup as FocusGroup
-@onready var screenshot_button := $%ScreenshotButton as CardButton
 
 
 # Called when the node enters the scene tree for the first time.
@@ -20,8 +18,6 @@ func _ready() -> void:
 	main_menu_state.state_entered.connect(_on_state_entered)
 	main_menu_state.state_exited.connect(_on_state_exited)
 	launch_manager.app_launched.connect(_on_app_launched)
-	if screenshot_button:
-		screenshot_button.button_up.connect(screenshot_manager.take_screenshot)
 	
 	# Hack because we decided to have different states for main menu and in-game menu
 	var on_in_game_menu := func(_from: State):
