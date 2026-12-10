@@ -7,7 +7,15 @@ class_name PipeManager
 ## The [PipeManager] creates a named pipe in `/run/user/<uid>/opengamepadui`
 ## that can be used as a communication mechanism to send OpenGamepadUI commands
 ## from another process. This is mostly done to handle custom `ogui://` URIs
-## which can be used to react in different ways.
+## which can be used to react in different ways. Supported commands are:[br]
+##   - [code]ogui://run/<game name>[/code]: launch a library game[br]
+##   - [code]ogui://lock[/code]: show the PIN lock screen[br]
+##   - [code]ogui://unlock/<pin>[/code]: unlock with the given PIN[br][br]
+##
+## While the device is PIN locked every command except [code]lock[/code]
+## and [code]unlock[/code] is refused. The PIN passed to [code]unlock[/code]
+## is never logged and wrong attempts start the same escalating lockouts as
+## the on-screen keypad.
 
 const RUN_FOLDER: String = "/run/user/{}/opengamepadui"
 const URI_PREFIX: String = "ogui://"
@@ -17,6 +25,11 @@ signal line_written(line: String)
 var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
 var library_manager := load("res://core/global/library_manager.tres") as LibraryManager
 var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
+
+## State machine holding the card UI menus, including the PIN lock screen.
+var menu_state_machine := load("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+## The PIN lock screen state; present on [menu_state_machine] while locked.
+var pin_lock_state := load("res://assets/state/states/pin_lock.tres") as State
 
 var pipe: FifoReader
 var pipe_path: String
@@ -76,7 +89,11 @@ func get_uid() -> int:
 func _on_line_written(line: String) -> void:
 	if line.is_empty():
 		return
-	logger.debug("Received piped message:", line)
+	# Keep PINs passed to ogui://unlock out of the session log.
+	if line.begins_with(URI_PREFIX + "unlock"):
+		logger.debug("Received piped message:", URI_PREFIX + "unlock/***")
+	else:
+		logger.debug("Received piped message:", line)
 	line_written.emit(line)
 
 	# Check to see if the message is an ogui URI
@@ -92,9 +109,57 @@ func _handle_uri_request(uri: String) -> void:
 		return
 	var cmd := parts.pop_front() as String
 	logger.info("Received URI command:", cmd)
+
+	# Anything that can start an app or open a menu is refused while the
+	# device is PIN locked. Notifications stay available so a script can
+	# explain why nothing happened, and lock/unlock implement their own
+	# checks (unlock verifies the PIN against the stored hash).
+	if cmd not in ["notify", "lock", "unlock"] and PinLock.is_locked():
+		logger.warn("Device is locked, ignoring URI command: " + cmd)
+		return
+
 	match cmd:
 		"run":
 			_handle_run_cmd(parts)
+		"lock":
+			_handle_lock_cmd()
+		"unlock":
+			_handle_unlock_cmd(parts)
+
+
+
+## Raises the PIN lock screen: ogui://lock. Only works while a PIN lock is
+## configured; use the settings menu to enable one.
+func _handle_lock_cmd() -> void:
+	if not PinLock.is_enabled():
+		logger.warn("Ignoring lock command: PIN lock is not enabled")
+		return
+	PinLock.lock_now()
+
+
+## Unlocks the device with the PIN from the URI: ogui://unlock/<pin>. The
+## PIN is checked against the stored hash and never logged; wrong attempts
+## trigger the same escalating lockouts as the on-screen keypad.
+func _handle_unlock_cmd(args: Array[String]) -> void:
+	if not PinLock.is_locked():
+		logger.debug("Ignoring unlock command: device is not locked")
+		return
+	if args.is_empty() or args[0].is_empty():
+		logger.warn("No PIN found in unlock URI")
+		return
+	if PinLock.is_locked_out():
+		logger.warn("Ignoring unlock command: PIN entry is in lockout")
+		return
+
+	if not PinLock.verify(args[0]):
+		var locked_for := PinLock.register_failure()
+		logger.warn("Wrong PIN in unlock URI, lockout=%d s" % locked_for)
+		return
+
+	PinLock.note_unlocked()
+	PinLock.reset_failures()
+	menu_state_machine.remove_state(pin_lock_state)
+	logger.info("Device unlocked via pipe command")
 
 
 func _handle_run_cmd(args: Array[String]) -> void:

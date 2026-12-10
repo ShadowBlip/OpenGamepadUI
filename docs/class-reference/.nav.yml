@@ -30,6 +30,7 @@ nav:
   - ./CompositeDevice.md
   - ./Cpu.md
   - ./CpuCore.md
+  - ./CursorHider.md
   - ./CustomLogger.md
   - ./DBusDevice.md
   - ./DRMCardInfo.md
@@ -146,13 +147,15 @@ nav:
   - ./OSPlatform.md
   - ./OnScreenKeyboard.md
   - ./OverlayContainer.md
-  - ./OverlayInputManager.md
   - ./OverlayProvider.md
   - ./PackageVerifier.md
   - ./PartitionCard.md
   - ./PartitionDevice.md
   - ./PerformanceManager.md
   - ./PerformanceProfile.md
+  - ./PinLock.md
+  - ./PinLockMenu.md
+  - ./PinSetupMenu.md
   - ./PipeManager.md
   - ./Platform.md
   - ./Platform.OSInfo.md

@@ -214,6 +214,13 @@ func setup(input_manager: InputManager):
 ## Launches the given application and switches to the in-game state. Returns a
 ## [RunningApp] instance of the application.
 func launch(app: LibraryLaunchItem) -> RunningApp:
+	# Starting an app would replace the PIN lock screen with the game, so
+	# nothing launches while the lock is displayed. Every launch path
+	# (library UI, recents, favorites, pipe commands) flows through here.
+	if PinLock.is_locked():
+		logger.warn("Device is locked, refusing to launch: " + app.name)
+		return null
+
 	# Create a running app from the launch item
 	var running_app := _launch(app)
 
@@ -651,16 +658,10 @@ func check_running() -> void:
 	var windows_with_app := PackedInt64Array()
 	var orphan_windows := PackedInt64Array()
 	for app in _running:
-		var app_pids := PackedInt64Array()
-		if app.ogui_id in ogui_id_to_pids:
-			app_pids = ogui_id_to_pids[app.ogui_id]
-		app.update(all_valid_windows, app_pids)
+		app.update(all_valid_windows, _get_app_pids(app, ogui_id_to_pids))
 		windows_with_app.append_array(app.window_ids.duplicate())
 	for app in _running_background:
-		var app_pids := PackedInt64Array()
-		if app.ogui_id in ogui_id_to_pids:
-			app_pids = ogui_id_to_pids[app.ogui_id]
-		app.update(all_valid_windows, app_pids)
+		app.update(all_valid_windows, _get_app_pids(app, ogui_id_to_pids))
 		windows_with_app.append_array(app.window_ids.duplicate())
 
 	# Look for orphan windows
@@ -670,6 +671,27 @@ func check_running() -> void:
 		orphan_windows.push_back(window)
 	if not orphan_windows.is_empty():
 		logger.warn("Found orphan windows:", orphan_windows)
+
+
+# Returns all PIDs belonging to the given running app.
+#
+# Apps launched by OGUI are expected to carry the app's OGUI_ID in their
+# environment.  Some applications (like Electron apps) scrub their own
+# environment, which hides all of their processes from the OGUI_ID scan.
+# Since OGUI launched these processes itself, it knows the root PID of the
+# launched process tree, so every descendant of that PID is attributed to the
+# app as well.
+func _get_app_pids(app: RunningApp, ogui_id_to_pids: Dictionary) -> PackedInt64Array:
+	var app_pids := PackedInt64Array()
+	if app.ogui_id in ogui_id_to_pids:
+		app_pids = ogui_id_to_pids[app.ogui_id]
+	if app.pid > 0:
+		if not app.pid in app_pids:
+			app_pids.push_back(app.pid)
+		for pid in Reaper.pstree(app.pid):
+			if not pid in app_pids:
+				app_pids.push_back(pid)
+	return app_pids
 
 
 # Updates our mapping of PIDs to Windows. This gives us a good view of what

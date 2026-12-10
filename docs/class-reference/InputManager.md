@@ -12,6 +12,8 @@ To include this functionality, add this as a node to the root node in the scene 
 | Type | Name | Default |
 | ---- | ---- | ------- |
 | [KeyboardInstance](../KeyboardInstance) | [osk](./#osk) | <unknown> |
+| [StateMachine](../StateMachine) | [menu_state_machine](./#menu_state_machine) | <Object> |
+| [State](../State) | [pin_lock_state](./#pin_lock_state) | <Object> |
 | [AudioManager](../AudioManager) | [audio_manager](./#audio_manager) | <unknown> |
 | [InputPlumberInstance](../InputPlumberInstance) | [input_plumber](./#input_plumber) | <unknown> |
 | [LaunchManager](../LaunchManager) | [launch_manager](./#launch_manager) | <unknown> |
@@ -48,6 +50,20 @@ To include this functionality, add this as a node to the root node in the scene 
 
 
 Reference to the on-screen keyboard instance to open when the OSK action is pressed.
+### `menu_state_machine`
+
+
+[StateMachine](../StateMachine) menu_state_machine
+
+
+The menu state machine, used to detect when the PIN lock is displayed.
+### `pin_lock_state`
+
+
+[State](../State) pin_lock_state
+
+
+The state which displays the PIN lock menu.
 ### `audio_manager`
 
 

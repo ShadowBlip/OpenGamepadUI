@@ -31,17 +31,29 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="MenuIcon" type="HBoxContainer" parent="MarginContainer/HBoxContainer/HBoxContainer"]
+layout_mode = 2
+script = ExtResource("8_l6mey")
+text = "Menu"
+path = "ogui_menu"
+text_right = true
+tap_action = "ogui_menu"
+
 [node name="AcceptIcon" type="HBoxContainer" parent="MarginContainer/HBoxContainer/HBoxContainer"]
 layout_mode = 2
 script = ExtResource("8_l6mey")
 text = "Accept"
 path = "ui_accept"
+text_right = true
+tap_action = "ui_accept"
 
 [node name="BackIcon" type="HBoxContainer" parent="MarginContainer/HBoxContainer/HBoxContainer"]
 layout_mode = 2
 script = ExtResource("8_l6mey")
 text = "Back"
 path = "ogui_east"
+text_right = true
+tap_action = "ogui_east"
 
 [node name="VBoxContainer" type="HBoxContainer" parent="MarginContainer/HBoxContainer"]
 layout_mode = 2
@@ -69,3 +81,4 @@ layout_mode = 2
 script = ExtResource("8_l6mey")
 text = "Quick Bar Menu"
 path = "ogui_qb"
+tap_action = "ogui_qb"
