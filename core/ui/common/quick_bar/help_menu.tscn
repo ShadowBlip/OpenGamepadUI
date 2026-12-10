@@ -34,5 +34,5 @@ text = "Shortcuts"
 [node name="RichTextLabel" type="RichTextLabel" parent="VBoxContainer"]
 layout_mode = 2
 bbcode_enabled = true
-text = "Press the guide button on your controller to bring up the main menu."
+text = "Press the guide button on your controller to bring up the main menu. From there, use the Quick Bar Menu button, or press guide together with A, to open the quick bar."
 fit_content = true

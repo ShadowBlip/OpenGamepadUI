@@ -40,6 +40,16 @@ var popup_state := preload("res://assets/state/states/popup.tres") as State
 ## Map of pressed actions to prevent double inputs
 var actions_pressed := {}
 
+## Time in milliseconds that the guide button may stay pressed before the
+## stuck press watchdog treats it as a dropped release. Some controllers
+## reset their Bluetooth connection when the guide button is held too long
+## (mode-switch pads), which means the release event never arrives and every
+## later event would be swallowed while the button is "held".
+const GUIDE_STUCK_HOLD_MS := 5000
+
+## Time the current guide press started, used by the stuck press watchdog.
+var _guide_held_ms := -1 - GUIDE_STUCK_HOLD_MS
+
 ## Number of currently pressed touches
 var current_touches := 0
 
@@ -230,20 +240,29 @@ func _input(event: InputEvent) -> void:
 
 	# Handle inputs when the guide button is being held
 	if is_action_pressed("ogui_guide"):
-		# Prevent ALL input from propagating if guide is held!
-		get_viewport().set_input_as_handled()
-		logger.debug("Additional action while guide wad pressed.")
-		# OSK
-		if event.is_action_pressed("ogui_north"):
-			logger.debug("North. Trigger OSK")
-			action_press(dbus_path, "ogui_osk")
-			action_press(dbus_path, "ogui_guide_action")
-		# Quick Bar
-		if event.is_action_pressed("ogui_south"):
-			logger.debug("Trigger QB")
-			action_press(dbus_path, "ogui_qb")
-			action_press(dbus_path, "ogui_guide_action")
-		return
+		# Stuck press watchdog: if controllers drop the guide release event
+		# (e.g. mode-switch pads that reset their connection on a long guide
+		# hold), every event from then on would be swallowed here. Treat the
+		# button as released once it has been held for an implausible time.
+		if Time.get_ticks_msec() - _guide_held_ms > GUIDE_STUCK_HOLD_MS:
+			logger.warning("Guide held for too long, assuming dropped release. Releasing.")
+			actions_pressed["ogui_guide"] = false
+			Input.action_release("ogui_guide")
+		else:
+			# Prevent ALL input from propagating if guide is held!
+			get_viewport().set_input_as_handled()
+			logger.debug("Additional action while guide wad pressed.")
+			# OSK
+			if event.is_action_pressed("ogui_north"):
+				logger.debug("North. Trigger OSK")
+				action_press(dbus_path, "ogui_osk")
+				action_press(dbus_path, "ogui_guide_action")
+			# Quick Bar
+			if event.is_action_pressed("ogui_south"):
+				logger.debug("Trigger QB")
+				action_press(dbus_path, "ogui_qb")
+				action_press(dbus_path, "ogui_guide_action")
+			return
 
 	if event.is_action_pressed("ogui_south"):
 		logger.debug("South pressed on its own.")
@@ -277,6 +296,7 @@ func _guide_input(event: InputEvent) -> void:
 	# Only act on release events
 	if event.is_pressed():
 		logger.debug("Guide pressed. Waiting for additional events.")
+		_guide_held_ms = Time.get_ticks_msec()
 		# Set the gamepad profile to the global default so we can capture button events.
 		# This ensures that we use the global profile and not the game's input profile for
 		# processing guide button combos and navigating the menu.
