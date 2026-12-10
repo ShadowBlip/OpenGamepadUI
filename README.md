@@ -41,6 +41,14 @@ you to remap gamepad input to mouse and keyboard inputs.
 - Launch games from multiple sources
 - Automatic artwork downloading
 - Plugin architecture
+- Quick bar with expandable cards for controller lighting, performance, quick settings, and notifications
+- Controller LED lighting through the HueSync Decky plugin: effect modes, colours, speed, brightness, and power button LED
+- Device PIN lock with controller, touch, and keyboard entry, escalating wrong-PIN lockout, privacy mode for controller entry, and locking on suspend with re-lock on wake
+- Screenshots of the focused game or the whole screen through hotkeys and pipe commands
+- Audio settings with input device selection, microphone volume, and live device lists
+- Battery charge limit and configurable inactivity dim, lock, and suspend behaviour
+- Touch-friendly network and Bluetooth settings, including pairing controllers from the menu
+- Pipe-command IPC for notifications (`ogui://notify`), popup menus (`ogui://ui`), and the lock (`ogui://lock`, `ogui://unlock`)
 
 ## Documentation
 
