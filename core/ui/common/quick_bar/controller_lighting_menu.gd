@@ -28,6 +28,8 @@ const PRESETS := {
 var custom_index: int = PRESETS.size()
 
 const SETTINGS_SECTION := "controller_lighting"
+## How long a lighting change keeps being re-sent before giving up
+const APPLY_TIMEOUT_MS := 10000
 
 var huesync := HuesyncClient.new()
 
@@ -37,15 +39,12 @@ var _loading := false
 var _modes: PackedStringArray = PackedStringArray()
 # Whether the saved state has been pushed to the device once
 var _boot_applied := false
-# Count of consecutive rejected LED writes, used to cap the auto re-sends
-var _apply_attempts: int = 0
 # Bumped by every user change so stale re-sends can detect they were
 # superseded while awaiting
 var _apply_generation: int = 0
 
 @onready var focus_group := $%FocusGroup as FocusGroup
 @onready var status_label := $%StatusLabel as Label
-@onready var refresh_button := $%RefreshButton as CardButton
 @onready var effect_dropdown := $%EffectDropdown as Dropdown
 @onready var colour_dropdown := $%ColourDropdown as Dropdown
 @onready var color_preview := $%ColorPreview as ColorRect
@@ -55,7 +54,18 @@ var _apply_generation: int = 0
 @onready var speed_slider := $%SpeedSlider as ValueSlider
 @onready var brightness_slider := $%BrightnessSlider as ValueSlider
 @onready var apply_timer := $ApplyTimer as Timer
-@onready var offline_timer := $OfflineTimer as Timer
+@onready var retry_timer := $RetryTimer as Timer
+@onready var reexpand_timer := $ReexpandTimer as Timer
+
+# The quick bar card hosting this menu, used to watch expansion and drive
+# the retry cycle while the service is unreachable
+var card: QuickBarCard
+# True while the card is cycling collapse/re-expand because the service
+# never came up
+var _retrying := false
+# True while our own code is collapsing the card, so the collapse is not
+# mistaken for the user closing it
+var _collapsing := false
 
 # Controls shown only once the device capabilities have arrived
 var _controls: Array[Control] = []
@@ -87,26 +97,78 @@ func _ready() -> void:
 	speed_slider.value_changed.connect(_on_control_input)
 	brightness_slider.value_changed.connect(_on_control_input)
 	apply_timer.timeout.connect(_on_apply_timer)
-	refresh_button.pressed.connect(_on_refresh_pressed)
-	offline_timer.timeout.connect(_on_offline_timer)
+	retry_timer.timeout.connect(_on_retry_timeout)
+	reexpand_timer.timeout.connect(_on_reexpand_timeout)
+
+	# The menu is hosted inside a quick bar card; find it to watch for
+	# expansion and drive the retry cycle while the service is down
+	var node: Node = get_parent()
+	while node and not node is QuickBarCard:
+		node = node.get_parent()
+	card = node
+	if card:
+		card.toggled_on.connect(_on_card_toggled_on)
+		card.toggled_off.connect(_on_card_toggled_off)
 
 	_show_status("Searching for HueSync...")
-	offline_timer.start()
 
 
-# The service never answered within the grace period, offer a manual retry
-func _on_offline_timer() -> void:
-	if _modes.is_empty() and not huesync.is_online():
-		_show_status("HueSync service is not running", true)
-
-
-# Manual retry while the service is down; the status updates itself either
-# when the connection comes up or when this attempt fails
-func _on_refresh_pressed() -> void:
-	status_label.text = "Searching for HueSync..."
-	refresh_button.text = "Searching..."
-	refresh_button.disabled = true
+# The card just expanded: refresh the service state, and if it is still
+# unreachable, collapse and re-expand the card to keep retrying
+func _on_card_toggled_on() -> void:
+	if not _modes.is_empty() and huesync.is_online():
+		return
+	_retrying = true
+	_show_status("Searching for HueSync...")
 	huesync.retry()
+	retry_timer.start()
+
+
+func _on_card_toggled_off() -> void:
+	if _collapsing:
+		# Our own collapse as part of the retry cycle: re-expand to retry
+		_collapsing = false
+		reexpand_timer.start()
+		return
+	# The user closed the card: stop retrying
+	_retrying = false
+	_collapsing = false
+	retry_timer.stop()
+	reexpand_timer.stop()
+
+
+# The grace period after expanding elapsed without the service coming up;
+# collapse the card so it does not sit empty, the re-expand timer retries
+func _on_retry_timeout() -> void:
+	if not _modes.is_empty():
+		_finish_retry()
+		return
+	if huesync.is_online():
+		# Connected with the capability refresh in flight; let it finish
+		# and reveal the card instead of collapsing
+		return
+	if not card or not card.is_visible_in_tree():
+		_finish_retry()
+		return
+	_collapsing = true
+	card.is_toggled = false
+
+
+func _on_reexpand_timeout() -> void:
+	if not _retrying:
+		return
+	if not card or not card.is_visible_in_tree():
+		_finish_retry()
+		return
+	card.is_toggled = true
+
+
+# Stop the collapse/re-expand retry cycle, the service state is now known
+func _finish_retry() -> void:
+	_retrying = false
+	_collapsing = false
+	retry_timer.stop()
+	reexpand_timer.stop()
 
 
 # Whether the Custom colour option is selected
@@ -123,7 +185,6 @@ func _on_colour_selected(index: int) -> void:
 		green_slider.value = round(colour.g * 255.0)
 		blue_slider.value = round(colour.b * 255.0)
 	_update_mode_visibility()
-	_apply_attempts = 0
 	_apply_generation += 1
 	apply_timer.wait_time = 0.4
 	apply_timer.start()
@@ -141,15 +202,11 @@ func _current_mode() -> String:
 	return ""
 
 
-func _show_status(text: String, show_refresh: bool = false) -> void:
+func _show_status(text: String) -> void:
 	status_label.text = text
 	status_label.visible = true
 	for control in _controls:
 		_set_control_visible(control, false)
-	refresh_button.visible = show_refresh
-	refresh_button.focus_mode = Control.FOCUS_ALL if show_refresh else Control.FOCUS_NONE
-	refresh_button.text = "Refresh"
-	refresh_button.disabled = false
 	focus_group.focus_neighbor_bottom = null
 	focus_group.recalculate_focus()
 
@@ -163,10 +220,7 @@ func _set_control_visible(control: Control, visible: bool) -> void:
 
 
 func _show_controls() -> void:
-	offline_timer.stop()
 	status_label.visible = false
-	refresh_button.visible = false
-	refresh_button.focus_mode = Control.FOCUS_NONE
 	# The mode dropdown is always available; the rest is per capability below
 	_set_control_visible(effect_dropdown, true)
 	_update_mode_visibility()
@@ -175,51 +229,51 @@ func _show_controls() -> void:
 
 ## Pushes the current controls to HueSync and stores them. The backend can
 ## report success for a write that silently failed while it reopened the LED
-## device after a controller reconnect, so the device's confirmed state is
-## read back and the change re-sent until it agrees.
+## device after a controller reconnect, so the change is re-sent in a loop
+## until the device confirms it or the deadline passes.
 ## Returns whether the device accepted the change.
 func _apply_state() -> bool:
 	var mode := _current_mode()
-	if mode == "" or not huesync.is_online():
+	if mode == "":
 		return false
 	# Snapshot the controls; the user may have moved on while awaiting
 	var generation := _apply_generation
 	var colour := _current_colour()
 	var speed: int = int(speed_slider.value)
 	var brightness: int = int(brightness_slider.value)
-	var accepted: bool = false
 	var previous: Dictionary = await huesync.get_led_state()
-	for _attempt in 3:
-		accepted = await huesync.set_state(mode, colour, speed, brightness)
+	var deadline := Time.get_ticks_msec() + APPLY_TIMEOUT_MS
+	while Time.get_ticks_msec() < deadline:
+		var accepted: bool = await huesync.set_state(mode, colour, speed, brightness)
 		_save_settings()
-		if not _still_current(generation, mode) or not huesync.is_online():
-			break
+		if not _still_current(generation, mode):
+			return false
 		if mode == "battery":
 			# Battery colouring runs as a backend effect painting through
 			# its own periodic writes; give it a moment and then confirm
 			# something new actually reached the hardware
 			await get_tree().create_timer(1.0).timeout
 			if not _still_current(generation, mode):
-				break
+				return false
 			var painted: Dictionary = await huesync.get_led_state()
-			if painted.is_empty() or painted != previous:
-				accepted = true
-				break
+			if accepted and (painted.is_empty() or painted != previous):
+				_boot_applied = true
+				return true
 		else:
 			var state: Dictionary = await huesync.get_led_state()
-			if state.is_empty() and _boot_applied:
-				# Nothing written since boot and an older HueSync build cannot
-				# report state, so there is nothing to verify against
-				break
 			if _state_matches(state, mode, colour):
-				accepted = true
-				break
+				_boot_applied = true
+				return true
+			if state.is_empty() and accepted:
+				# The installed HueSync cannot report the device state, so
+				# the backend accepting the write is the only confirmation
+				# available; keep re-sending while it keeps failing
+				_boot_applied = true
+				return true
 		# The backend needs a moment to reopen the LED device before a
 		# re-send can succeed
 		await get_tree().create_timer(1.0).timeout
-	if accepted:
-		_boot_applied = true
-	return accepted
+	return false
 
 
 func _still_current(generation: int, mode: String) -> bool:
@@ -300,10 +354,12 @@ func _update_preview() -> void:
 
 func _on_service_state(online: bool) -> void:
 	if not online:
-		_show_status("HueSync service is not running", true)
+		_show_status("HueSync service is not running")
 
 
 func _on_capabilities_loaded() -> void:
+	var was_retrying := _retrying
+	_finish_retry()
 	_modes.clear()
 	for mode_name in huesync.modes.keys():
 		# Custom RGB needs an animation editor, leave it to the decky UI
@@ -319,7 +375,7 @@ func _on_capabilities_loaded() -> void:
 	for mode_name in _modes:
 		effect_dropdown.add_item(mode_name.capitalize())
 	if _modes.is_empty():
-		_show_status("HueSync reports no LED modes", true)
+		_show_status("HueSync reports no LED modes")
 		return
 
 	_loading = true
@@ -330,9 +386,28 @@ func _on_capabilities_loaded() -> void:
 	# Apply the saved state after boot, the hardware starts blank. Failures
 	# (the LEDs may still be initialising) are retried by the apply timer
 	if not _boot_applied:
-		_apply_attempts = 0
 		apply_timer.wait_time = 0.4
 		apply_timer.start()
+
+	if was_retrying:
+		_reveal_open_card()
+
+
+# With the controls now visible, make sure focus lands inside the card:
+# re-open it if it was collapsed while retrying, or grab the first control
+# if it was already open when the capabilities arrived (the focus grab at
+# the end of the expansion animation found nothing to focus then)
+func _reveal_open_card() -> void:
+	if not card:
+		return
+	if not card.is_toggled:
+		card.is_toggled = true
+		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and owner != card:
+		return
+	focus_group.current_focus = null
+	focus_group.grab_focus.call_deferred()
 
 
 func _on_mode_selected(index: int) -> void:
@@ -340,7 +415,6 @@ func _on_mode_selected(index: int) -> void:
 		return
 	_update_mode_visibility()
 	_update_preview()
-	_apply_attempts = 0
 	_apply_generation += 1
 	apply_timer.wait_time = 0.4
 	apply_timer.start()
@@ -351,21 +425,12 @@ func _on_control_input(_value: float) -> void:
 	if _loading:
 		return
 	_update_preview()
-	_apply_attempts = 0
 	_apply_generation += 1
 	apply_timer.wait_time = 0.4
 	apply_timer.start()
 
 
 func _on_apply_timer() -> void:
-	var accepted: bool = await _apply_state()
-	if accepted:
-		_apply_attempts = 0
-		return
-	# HueSync can hold a stale LED device handle right after the controller
-	# reconnects; its next call recovers, so re-send instead of making the
-	# user press twice, but give up eventually on modes it truly rejects
-	_apply_attempts += 1
-	if _apply_attempts <= 10:
-		apply_timer.wait_time = 1.0
-		apply_timer.start()
+	# _apply_state re-sends on its own until the change is confirmed or the
+	# deadline passes, so a single call covers the whole retry cycle
+	await _apply_state()

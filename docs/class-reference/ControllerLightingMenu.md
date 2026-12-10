@@ -15,7 +15,6 @@ Talks to the HueSync decky plugin through DeckyClient instead of touching the LE
 | [HuesyncClient](../HuesyncClient) | [huesync](./#huesync) | <unknown> |
 | [FocusGroup](../FocusGroup) | [focus_group](./#focus_group) | <unknown> |
 | [Label](https://docs.godotengine.org/en/stable/classes/class_label.html) | [status_label](./#status_label) | <unknown> |
-| [CardButton](../CardButton) | [refresh_button](./#refresh_button) | <unknown> |
 | [Dropdown](../Dropdown) | [effect_dropdown](./#effect_dropdown) | <unknown> |
 | [Dropdown](../Dropdown) | [colour_dropdown](./#colour_dropdown) | <unknown> |
 | [ColorRect](https://docs.godotengine.org/en/stable/classes/class_colorrect.html) | [color_preview](./#color_preview) | <unknown> |
@@ -25,7 +24,9 @@ Talks to the HueSync decky plugin through DeckyClient instead of touching the LE
 | [ValueSlider](../ValueSlider) | [speed_slider](./#speed_slider) | <unknown> |
 | [ValueSlider](../ValueSlider) | [brightness_slider](./#brightness_slider) | <unknown> |
 | [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [apply_timer](./#apply_timer) | <unknown> |
-| [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [offline_timer](./#offline_timer) | <unknown> |
+| [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [retry_timer](./#retry_timer) | <unknown> |
+| [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [reexpand_timer](./#reexpand_timer) | <unknown> |
+| [QuickBarCard](../QuickBarCard) | [card](./#card) | <unknown> |
 
 
 
@@ -73,15 +74,6 @@ Talks to the HueSync decky plugin through DeckyClient instead of touching the LE
 
 
 [Label](https://docs.godotengine.org/en/stable/classes/class_label.html) status_label
-
-
-!!! note
-    There is currently no description for this property. Please help us by contributing one!
-
-### `refresh_button`
-
-
-[CardButton](../CardButton) refresh_button
 
 
 !!! note
@@ -168,10 +160,28 @@ Talks to the HueSync decky plugin through DeckyClient instead of touching the LE
 !!! note
     There is currently no description for this property. Please help us by contributing one!
 
-### `offline_timer`
+### `retry_timer`
 
 
-[Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) offline_timer
+[Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) retry_timer
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `reexpand_timer`
+
+
+[Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) reexpand_timer
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `card`
+
+
+[QuickBarCard](../QuickBarCard) card
 
 
 !!! note

@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://core/ui/common/quick_bar/controller_lighting_menu.gd" id="1_clmen"]
 [ext_resource type="PackedScene" uid="uid://8m20p2s0v5gb" path="res://core/systems/input/focus_group.tscn" id="2_my16i"]
@@ -6,7 +6,6 @@
 [ext_resource type="PackedScene" uid="uid://xei5afwefxud" path="res://core/ui/components/dropdown.tscn" id="5_dropd"]
 [ext_resource type="PackedScene" uid="uid://d0u3rsa5qpj57" path="res://core/ui/components/subsection_label.tscn" id="6_sublb"]
 [ext_resource type="PackedScene" uid="uid://cemxrvvjgm4g" path="res://core/ui/components/slider.tscn" id="7_slder"]
-[ext_resource type="PackedScene" uid="uid://c71ayw7pcw6u6" path="res://core/ui/components/card_button.tscn" id="8_cbtn"]
 
 [node name="ControllerLighting" type="VBoxContainer"]
 anchors_preset = 10
@@ -23,8 +22,12 @@ focus_stack = ExtResource("3_hsr7n")
 wait_time = 0.4
 one_shot = true
 
-[node name="OfflineTimer" type="Timer" parent="."]
-wait_time = 8.0
+[node name="RetryTimer" type="Timer" parent="."]
+wait_time = 2.0
+one_shot = true
+
+[node name="ReexpandTimer" type="Timer" parent="."]
+wait_time = 1.0
 one_shot = true
 
 [node name="StatusLabel" parent="." instance=ExtResource("6_sublb")]
@@ -33,14 +36,6 @@ layout_mode = 2
 text = "Searching for HueSync..."
 horizontal_alignment = 1
 autowrap_mode = 3
-
-[node name="RefreshButton" parent="." instance=ExtResource("8_cbtn")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-custom_minimum_size = Vector2(0, 56)
-size_flags_horizontal = 4
-text = "Refresh"
 
 [node name="EffectDropdown" parent="." instance=ExtResource("5_dropd")]
 unique_name_in_owner = true
