@@ -23,6 +23,8 @@ The NotificationManager is responsible for providing an API to display arbitrary
 | Type | Name | Default |
 | ---- | ---- | ------- |
 | [SettingsManager](../SettingsManager) | [settings_manager](./#settings_manager) | <unknown> |
+| [StateMachine](../StateMachine) | [menu_state_machine](./#menu_state_machine) | <unknown> |
+| [State](../State) | [pin_lock_state](./#pin_lock_state) | <unknown> |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [ready](./#ready) | false |
 | [CustomLogger](../CustomLogger) | [logger](./#logger) | <unknown> |
 
@@ -45,6 +47,24 @@ The NotificationManager is responsible for providing an API to display arbitrary
 
 
 [SettingsManager](../SettingsManager) settings_manager
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `menu_state_machine`
+
+
+[StateMachine](../StateMachine) menu_state_machine
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `pin_lock_state`
+
+
+[State](../State) pin_lock_state
 
 
 !!! note
