@@ -1,4 +1,5 @@
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use godot::prelude::*;
@@ -17,6 +18,8 @@ enum Signal {
     Updated,
     ConnectedChanged { value: bool },
     PairedChanged { value: bool },
+    PairingFinished { success: bool, error: String },
+    ConnectFinished { success: bool, error: String },
 }
 
 #[derive(GodotClass)]
@@ -24,6 +27,7 @@ enum Signal {
 pub struct BluetoothDevice {
     base: Base<Resource>,
     rx: Receiver<Signal>,
+    tx: Sender<Signal>,
     proxy: Option<Device1ProxyBlocking<'static>>,
 
     #[allow(dead_code)]
@@ -102,12 +106,21 @@ impl BluetoothDevice {
     #[signal]
     fn paired_changed(value: bool);
 
+    /// Emitted when an asynchronous pairing attempt finishes
+    #[signal]
+    fn pairing_finished(success: bool, error: GString);
+
+    /// Emitted when an asynchronous connect attempt finishes
+    #[signal]
+    fn connect_finished(success: bool, error: GString);
+
     /// Create a new [BluetoothDevice] with the given DBus path
     pub fn from_path(path: GString) -> Gd<Self> {
         // Create a channel to communicate with the signals task
         log::debug!("BluetoothDevice created with path: {path}");
         let (tx, rx) = channel();
         let dbus_path = path.clone().into();
+        let class_tx = tx.clone();
 
         // Spawn a task using the shared tokio runtime to listen for signals
         RUNTIME.spawn(async move {
@@ -134,6 +147,7 @@ impl BluetoothDevice {
             Self {
                 base,
                 rx,
+                tx: class_tx,
                 proxy,
                 dbus_path: path,
                 adapter: Default::default(),
@@ -239,6 +253,47 @@ impl BluetoothDevice {
             return Default::default();
         };
         proxy.pair().unwrap_or_default()
+    }
+
+    /// Start pairing with the device without blocking the engine. Pairing
+    /// requests are answered non-interactively by this extension's bluetooth
+    /// pairing agent. The pairing_finished signal reports the outcome.
+    #[func]
+    pub fn pair_async(&self) {
+        let path = self.dbus_path.to_string();
+        let tx = self.tx.clone();
+        RUNTIME.spawn(async move {
+            let result = device_call(path, |proxy| async move { proxy.pair().await }).await;
+            let (success, error) = match result {
+                Ok(()) => (true, String::new()),
+                Err(e) => {
+                    log::error!("Bluetooth pairing failed: {e}");
+                    (false, e)
+                }
+            };
+            let _ = tx.send(Signal::PairingFinished { success, error });
+        });
+    }
+
+    /// Connect to the device without blocking the engine. Bluez can stall
+    /// for a long time on devices that ignore HID setup, so the engine must
+    /// never wait on Connect(); the connect_finished signal reports whether
+    /// the attempt succeeded.
+    #[func]
+    pub fn connect_async(&self) {
+        let path = self.dbus_path.to_string();
+        let tx = self.tx.clone();
+        RUNTIME.spawn(async move {
+            let result = device_call(path, |proxy| async move { proxy.connect().await }).await;
+            let (success, error) = match result {
+                Ok(()) => (true, String::new()),
+                Err(e) => {
+                    log::error!("Bluetooth connect failed: {e}");
+                    (false, e)
+                }
+            };
+            let _ = tx.send(Signal::ConnectFinished { success, error });
+        });
     }
 
     #[func]
@@ -474,6 +529,18 @@ impl BluetoothDevice {
                 self.base_mut()
                     .emit_signal("paired_changed", &[value.to_variant()]);
             }
+            Signal::PairingFinished { success, error } => {
+                self.base_mut().emit_signal(
+                    "pairing_finished",
+                    &[success.to_variant(), error.to_variant()],
+                );
+            }
+            Signal::ConnectFinished { success, error } => {
+                self.base_mut().emit_signal(
+                    "connect_finished",
+                    &[success.to_variant(), error.to_variant()],
+                );
+            }
         }
     }
 }
@@ -523,4 +590,26 @@ async fn run(tx: Sender<Signal>, path: String) -> Result<(), RunError> {
     });
 
     Ok(())
+}
+
+/// Call a bluez method on the device at the given DBus path, bounding the
+/// call so a device that stalls or vanishes mid-operation cannot hang the
+/// attempt forever.
+async fn device_call<F, Fut>(path: String, call: F) -> Result<(), String>
+where
+    F: FnOnce(Device1Proxy<'static>) -> Fut,
+    Fut: std::future::Future<Output = zbus::Result<()>>,
+{
+    let conn = get_dbus_system().await.map_err(|e| e.to_string())?;
+    let proxy = Device1Proxy::builder(&conn)
+        .path(path)
+        .map_err(|e| e.to_string())?
+        .build()
+        .await
+        .map_err(|e| e.to_string())?;
+    match tokio::time::timeout(Duration::from_secs(90), call(proxy)).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err("Bluetooth call timed out".to_string()),
+    }
 }

@@ -75,10 +75,15 @@ func _ready() -> void:
 		 or event.is_action_pressed("ui_accept") \
 		 or event.is_action_pressed("ogui_south_ov"):
 			var focused_item := option_popup.get_focused_item()
-			option_button.select(focused_item)
-			option_button.item_selected.emit(focused_item)
-			option_popup.visible = false
-			get_viewport().set_input_as_handled()
+			# Items only get focus once something is navigated to; before
+			# that use the current selection instead of swallowing the press
+			if focused_item < 0:
+				focused_item = option_button.selected
+			if focused_item >= 0:
+				option_button.select(focused_item)
+				option_button.item_selected.emit(focused_item)
+				option_popup.visible = false
+				get_viewport().set_input_as_handled()
 		if event.is_action_released("ogui_east") \
 		 or event.is_action_released("ogui_back") \
 		 or event.is_action_released("ogui_east_ov"):
