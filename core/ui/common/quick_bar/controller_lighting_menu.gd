@@ -42,6 +42,13 @@ var _boot_applied := false
 # Bumped by every user change so stale re-sends can detect they were
 # superseded while awaiting
 var _apply_generation: int = 0
+# Power button LED: own generation counter and once-per-boot init, since it
+# is verified through its own hardware readback rather than the ring state
+var _power_led_generation: int = 0
+var _power_led_boot_done := false
+# True while mirroring a state into the toggle, so the programmatic set
+# does not trigger an apply
+var _syncing_power_led := false
 
 @onready var focus_group := $%FocusGroup as FocusGroup
 @onready var status_label := $%StatusLabel as Label
@@ -53,6 +60,7 @@ var _apply_generation: int = 0
 @onready var blue_slider := $%BlueSlider as ValueSlider
 @onready var speed_slider := $%SpeedSlider as ValueSlider
 @onready var brightness_slider := $%BrightnessSlider as ValueSlider
+@onready var power_led_toggle := $%PowerLedToggle as Toggle
 @onready var apply_timer := $ApplyTimer as Timer
 @onready var retry_timer := $RetryTimer as Timer
 @onready var reexpand_timer := $ReexpandTimer as Timer
@@ -79,7 +87,7 @@ func _ready() -> void:
 		colour_dropdown.add_item(preset_name)
 	colour_dropdown.add_item("Custom")
 	_controls = [
-		effect_dropdown, colour_dropdown, color_preview,
+		power_led_toggle, effect_dropdown, colour_dropdown, color_preview,
 		red_slider, green_slider, blue_slider, speed_slider, brightness_slider,
 	]
 
@@ -91,6 +99,7 @@ func _ready() -> void:
 
 	effect_dropdown.item_selected.connect(_on_mode_selected)
 	colour_dropdown.item_selected.connect(_on_colour_selected)
+	power_led_toggle.toggled.connect(_on_power_led_toggled)
 	red_slider.value_changed.connect(_on_control_input)
 	green_slider.value_changed.connect(_on_control_input)
 	blue_slider.value_changed.connect(_on_control_input)
@@ -116,6 +125,10 @@ func _ready() -> void:
 # The card just expanded: refresh the service state, and if it is still
 # unreachable, collapse and re-expand the card to keep retrying
 func _on_card_toggled_on() -> void:
+	# Opening the card should land focus on its first control, not wherever
+	# it was left last time; the grab at the end of the expand animation
+	# reuses current_focus when it is set
+	focus_group.current_focus = null
 	if not _modes.is_empty() and huesync.is_online():
 		return
 	_retrying = true
@@ -310,6 +323,73 @@ func _save_settings() -> void:
 	settings_manager.save()
 
 
+## Once per boot: reveal the power LED row on capable devices and make the
+## light match the saved preference. Without a saved preference the toggle
+## just mirrors the hardware state
+func _init_power_led() -> void:
+	if _power_led_boot_done or not huesync.supports_power_led():
+		return
+	_power_led_boot_done = true
+	# Go through the helper so focus_mode is restored; the row was locked to
+	# FOCUS_NONE while hidden and stays unreachable by controller otherwise
+	_set_control_visible(power_led_toggle, true)
+	focus_group.recalculate_focus()
+	var generation := _power_led_generation
+	# -1 sentinel: ConfigFile logs an error for a missing key with a null default
+	var saved: Variant = settings_manager.get_value(SETTINGS_SECTION, "power_led", -1)
+	var hardware: Variant = await huesync.get_power_light()
+	if _power_led_generation != generation:
+		# The user already acted while the hardware state was being read
+		return
+	if not (saved is bool):
+		# No saved preference yet: just mirror the hardware state
+		if hardware is bool:
+			_set_power_led_toggle(hardware)
+		return
+	var enabled: bool = saved
+	_set_power_led_toggle(enabled)
+	if hardware != enabled:
+		_power_led_generation += 1
+		_apply_power_led(enabled)
+
+
+## Mirrors a state into the toggle without triggering the apply handler
+func _set_power_led_toggle(pressed: bool) -> void:
+	_syncing_power_led = true
+	power_led_toggle.button_pressed = pressed
+	_syncing_power_led = false
+
+
+## Pushes the power LED state until the hardware confirms it or the deadline
+## passes. Unlike the rings this LED can be read back, so the change is
+## verified against the device itself
+func _apply_power_led(enabled: bool) -> void:
+	var generation := _power_led_generation
+	var deadline := Time.get_ticks_msec() + APPLY_TIMEOUT_MS
+	while Time.get_ticks_msec() < deadline:
+		if _power_led_generation != generation:
+			return
+		var accepted: bool = await huesync.set_power_light(enabled)
+		if accepted:
+			var state: Variant = await huesync.get_power_light()
+			if state == enabled:
+				return
+			if state == null:
+				# The device cannot report its state; the backend having
+				# accepted the write is the best available signal
+				return
+		await get_tree().create_timer(1.0).timeout
+
+
+func _on_power_led_toggled(pressed: bool) -> void:
+	if _syncing_power_led or _loading:
+		return
+	settings_manager.set_value(SETTINGS_SECTION, "power_led", pressed, false)
+	settings_manager.save()
+	_power_led_generation += 1
+	_apply_power_led(pressed)
+
+
 # Fills the controls with the saved state, matched to the device's modes
 func _restore_settings() -> void:
 	var saved_mode: String = settings_manager.get_value(SETTINGS_SECTION, "mode", "disabled")
@@ -382,6 +462,8 @@ func _on_capabilities_loaded() -> void:
 	_restore_settings()
 	_loading = false
 	_show_controls()
+
+	_init_power_led()
 
 	# Apply the saved state after boot, the hardware starts blank. Failures
 	# (the LEDs may still be initialising) are retried by the apply timer

@@ -96,6 +96,25 @@ func set_state(mode: String, color: Color, speed_index: int, brightness: int) ->
 	return result == true
 
 
+## Whether the device supports power button LED control, per the backend's
+## reported capabilities
+func supports_power_led() -> bool:
+	return bool(device.get("power_led", false))
+
+
+## Turns the power button LED on or off. Returns whether the backend
+## accepted the change
+func set_power_light(enabled: bool) -> bool:
+	var result: Variant = await _decky.call_method("HueSync", "set_power_light", [enabled])
+	return result == true
+
+
+## Reads the power button LED state from the hardware; null when the device
+## cannot report it
+func get_power_light() -> Variant:
+	return await _decky.call_method("HueSync", "get_power_light")
+
+
 func _on_connection_state(online: bool) -> void:
 	# Always refetch on (re)connect: the service may have restarted, changed
 	# devices, or our cached modes may be stale
