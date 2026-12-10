@@ -13,6 +13,7 @@ nav:
   - ./BlockDevice.md
   - ./BluetoothAdapter.md
   - ./BluetoothDevice.md
+  - ./BluetoothDeviceRow.md
   - ./BluetoothManager.md
   - ./BluezInstance.md
   - ./BoxArtManager.md
