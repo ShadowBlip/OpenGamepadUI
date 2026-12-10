@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" uid="uid://b5xnora73yd8x" path="res://core/ui/card_ui/quick_bar/qb_card.tscn" id="1_apgy0"]
+[ext_resource type="PackedScene" path="res://core/ui/common/quick_bar/controller_lighting_menu.tscn" id="2_clmen"]
+
+[node name="ControllerLightingCard" instance=ExtResource("1_apgy0")]
+title = "Controller Lighting"
+
+[node name="SectionLabel" parent="MarginContainer/CardVBoxContainer" index="0"]
+text = "Controller Lighting"
+
+[node name="ControllerLightingMenu" parent="MarginContainer/CardVBoxContainer/ContentContainer" index="0" instance=ExtResource("2_clmen")]
+layout_mode = 2

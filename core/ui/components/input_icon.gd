@@ -52,6 +52,10 @@ var internal_children: Array[Node] = []
 			self._add_internal_child(rect)
 			i += 1
 
+		# Keep the text on its configured side of the icons
+		if label.get_parent() == self:
+			move_child(label, get_child_count() if text_right else 0)
+
 		# Ensure the max width triggers
 		var _w := self.max_width
 		self.max_width = _w
@@ -79,6 +83,21 @@ var internal_children: Array[Node] = []
 		if is_inside_tree():
 			var _p := self.path
 			self.path = _p
+
+## When set, the icon reacts to touch/click by pressing this input action,
+## so on screen hints can drive the same logic as the hardware button
+@export var tap_action: String = "":
+	set(_action):
+		tap_action = _action
+		if tap_action != "":
+			mouse_filter = Control.MOUSE_FILTER_STOP
+
+## Show the text to the right of the icons instead of the left
+@export var text_right: bool = false:
+	set(_right):
+		text_right = _right
+		if is_inside_tree() and label.get_parent() == self:
+			move_child(label, get_child_count() if text_right else 0)
 
 ## The maximum width of each icon texture
 @export var max_width: int = 40:
@@ -140,3 +159,66 @@ func _remove_internal_child(child: Node) -> void:
 	if idx < 0:
 		return
 	self.internal_children.remove_at(idx)
+
+
+# When true, the tap action is held down and waiting for the release
+var _tap_down := false
+
+
+## Watch raw touches and clicks instead of _gui_input, as hit testing is
+## unreliable for bare containers, and press the mapped action
+func _input(event: InputEvent) -> void:
+	if tap_action == "":
+		return
+	# Both touch->mouse and mouse->touch input emulation are enabled, so every
+	# tap or click arrives as a paired mouse button and screen touch event.
+	# Only act on the screen touch, which arrives exactly once per tap no
+	# matter which one is the source.
+	if not event is InputEventScreenTouch:
+		return
+	var touch := event as InputEventScreenTouch
+	if touch.pressed and is_visible_in_tree() and get_global_rect().has_point(touch.position) \
+			and not _covered_by_keyboard(touch.position):
+		_tap_down = true
+		_send_tap_action(true)
+		get_viewport().set_input_as_handled()
+	elif not touch.pressed and _tap_down:
+		_tap_down = false
+		_send_tap_action(false)
+		get_viewport().set_input_as_handled()
+
+
+## Whether the given point is covered by the visible panel of an on-screen
+## keyboard. The keyboard renders above this control but cannot consume the
+## raw touch events watched here, so a tap on it must not activate the hint
+## underneath.
+func _covered_by_keyboard(point: Vector2) -> bool:
+	for node in get_tree().get_nodes_in_group("osk"):
+		var keyboard := node as Control
+		if keyboard == null or not keyboard.is_visible_in_tree():
+			continue
+		var panel := keyboard.get_node_or_null("MarginContainer/PanelContainer") as Control
+		if panel == null:
+			continue
+		if panel.get_global_rect().has_point(point):
+			return true
+	return false
+
+
+## Sends the tap action as a synthetic input event, exactly like the input
+## manager does for hardware buttons. Input.action_press() alone only updates
+## the Input singleton state and never reaches other nodes' _input methods.
+func _send_tap_action(pressed_state: bool) -> void:
+	var input_manager := get_tree().get_first_node_in_group("input_manager") as InputManager
+	if input_manager != null:
+		if pressed_state:
+			input_manager.action_press("", tap_action)
+		else:
+			input_manager.action_release("", tap_action)
+		return
+	var input_action := InputEventAction.new()
+	input_action.action = tap_action
+	input_action.pressed = pressed_state
+	input_action.strength = 1.0
+	input_action.set_meta("dbus_path", "")
+	Input.parse_input_event(input_action)

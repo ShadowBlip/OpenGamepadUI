@@ -7,6 +7,7 @@ nav:
   - ./AppLifecycleHook.md
   - ./AudioManager.md
   - ./BackInputHandler.md
+  - ./BatteryChargeMenu.md
   - ./BehaviorNode.md
   - ./Bitwise.md
   - ./BlockDevice.md
@@ -25,17 +26,21 @@ nav:
   - ./CardInputIconButton.md
   - ./CardMappingButton.md
   - ./CardMappingButtonGroup.md
+  - ./ChargeLimitClient.md
   - ./Command.md
   - ./ComponentTextInput.md
   - ./CompositeDevice.md
+  - ./ControllerLightingMenu.md
   - ./Cpu.md
   - ./CpuCore.md
+  - ./CursorHider.md
   - ./CustomLogger.md
   - ./DBusDevice.md
   - ./DRMCardInfo.md
   - ./DRMCardInfoAMD.md
   - ./DRMCardInfoIntel.md
   - ./DRMCardPort.md
+  - ./DeckyClient.md
   - ./Dialog.md
   - ./DiskManager.md
   - ./DisplayManager.md
@@ -47,6 +52,7 @@ nav:
   - ./Dropdown.md
   - ./Effect.md
   - ./EnhancedScrollContainer.md
+  - ./EvdevHotkeyWatcher.md
   - ./EventDevice.md
   - ./ExpandableCard.md
   - ./FadeEffect.md
@@ -81,6 +87,7 @@ nav:
   - ./HandheldPlatform.md
   - ./HardwareManager.md
   - ./HardwareManager.GPUInfo.md
+  - ./HuesyncClient.md
   - ./InputIcon.md
   - ./InputIconKeyboardMapping.md
   - ./InputIconManager.md
@@ -146,13 +153,15 @@ nav:
   - ./OSPlatform.md
   - ./OnScreenKeyboard.md
   - ./OverlayContainer.md
-  - ./OverlayInputManager.md
   - ./OverlayProvider.md
   - ./PackageVerifier.md
   - ./PartitionCard.md
   - ./PartitionDevice.md
   - ./PerformanceManager.md
   - ./PerformanceProfile.md
+  - ./PinLock.md
+  - ./PinLockMenu.md
+  - ./PinSetupMenu.md
   - ./PipeManager.md
   - ./Platform.md
   - ./Platform.OSInfo.md

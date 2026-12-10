@@ -28,6 +28,7 @@ func _ready() -> void:
 	for tab_text in tabs_state.tabs_text:
 		var tab := tab_label_scene.instantiate()
 		tab.text = tab_text
+		tab.pressed.connect(_on_tab_label_pressed.bind(tab))
 		container.add_child(tab)
 
 	# Don't run in the editor
@@ -60,7 +61,16 @@ func _on_tab_changed(tab: int) -> void:
 func _on_tab_added(tab_text: String, _node: ScrollContainer) -> void:
 	var tab := tab_label_scene.instantiate()
 	tab.text = tab_text
+	tab.pressed.connect(_on_tab_label_pressed.bind(tab))
 	container.add_child(tab)
+
+
+# Switch tabs when one of the tab labels is clicked with mouse or touch
+func _on_tab_label_pressed(tab: Control) -> void:
+	var index := container.get_children().find(tab)
+	if index < 0 or index == tabs_state.current_tab:
+		return
+	tabs_state.current_tab = index
 
 
 func _on_tab_removed(tab_text: String) -> void:

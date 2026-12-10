@@ -192,6 +192,19 @@ layout_mode = 2
 script = ExtResource("8_swg2f")
 path = "ogui_tab_right"
 
+[node name="HBoxContainer9" type="HBoxContainer" parent="MarginContainer/PanelContainer/ScrollContainer/MarginContainer/HelpContainer/HBoxContainer/MenuShortcutsContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="MarginContainer/PanelContainer/ScrollContainer/MarginContainer/HelpContainer/HBoxContainer/MenuShortcutsContainer/HBoxContainer9"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Take Screenshot"
+
+[node name="InputIcon" type="HBoxContainer" parent="MarginContainer/PanelContainer/ScrollContainer/MarginContainer/HelpContainer/HBoxContainer/MenuShortcutsContainer/HBoxContainer9"]
+layout_mode = 2
+script = ExtResource("8_swg2f")
+path = "ogui_screenshot"
+
 [node name="OSKShortcutsContainer" type="VBoxContainer" parent="MarginContainer/PanelContainer/ScrollContainer/MarginContainer/HelpContainer/HBoxContainer" unique_id=1960590453]
 layout_mode = 2
 size_flags_horizontal = 3

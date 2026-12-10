@@ -58,6 +58,10 @@ func set_library_value(item: LibraryItem, key: String, value: Variant, persist: 
 
 
 func erase_section_key(section: String, key: String, persist: bool = true) -> void:
+	# ConfigFile logs a BUG-level error when erasing a key that was never
+	# set; "already gone" is a fine outcome for every caller here.
+	if not _config.has_section_key(section, key):
+		return
 	_config.erase_section_key(section, key)
 	if persist:
 		save()

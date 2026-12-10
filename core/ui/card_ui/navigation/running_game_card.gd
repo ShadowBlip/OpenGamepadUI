@@ -45,6 +45,9 @@ var _xwayland: GamescopeXWayland
 var tween: Tween
 var running_app: RunningApp
 var window_buttons := {}
+# When a click grabs focus off an expanded card, _on_focus shrinks it;
+# the matching button release must not expand it straight back
+var _focus_shrink_ms := 0
 var logger := Log.get_logger("RunningGameCard", Log.LEVEL.INFO)
 
 
@@ -173,6 +176,7 @@ func _on_focus() -> void:
 	# the user has focused outside the card, and we should shrink to hide the
 	# content
 	if is_toggled:
+		_focus_shrink_ms = Time.get_ticks_msec()
 		_on_button_up()
 
 
@@ -198,15 +202,25 @@ func _on_button_up() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	var is_valid := [event is InputEventAction, event is InputEventKey]
+	# Left clicks (which touch input is emulated as) toggle the card just
+	# like the accept button does; only the mouse half of a tap is handled
+	# so a touch does not fire the toggle twice
+	var mouse := event as InputEventMouseButton
+	if mouse != null and mouse.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var is_valid := [mouse != null, event is InputEventAction, event is InputEventKey]
 	if not true in is_valid:
 		return
-	if event.is_action("ui_accept"):
-		if event.is_pressed():
-			button_down.emit()
-			pressed.emit()
-		else:
-			button_up.emit()
+	if mouse == null and not event.is_action("ui_accept"):
+		return
+	if event.is_pressed():
+		button_down.emit()
+		pressed.emit()
+	elif Time.get_ticks_msec() - _focus_shrink_ms < 300:
+		# The press that focused this card already collapsed it
+		return
+	else:
+		button_up.emit()
 
 
 func _input(event: InputEvent) -> void:

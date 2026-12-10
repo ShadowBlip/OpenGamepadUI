@@ -2,7 +2,10 @@
 
 **Inherits:** [Node](https://docs.godotengine.org/en/stable/classes/class_node.html)
 
-TODO: Use inputmanager to send power_save events for every input!!
+Monitors user activity and dims the screen, locks the device, or suspends it after periods of inactivity.
+## Description
+
+Timeouts are configured in the "power" section of the settings and can be pushed at runtime with [method apply_settings](https://docs.godotengine.org/en/stable/classes/class_method apply_settings.html). A timeout of 0 minutes disables that action. The gamescope input counters keep gamepad, keyboard and mouse input inside a running game counting as activity.
 ## Properties
 
 | Type | Name | Default |
@@ -11,16 +14,16 @@ TODO: Use inputmanager to send power_save events for every input!!
 | [SettingsManager](../SettingsManager) | [settings](./#settings) | <unknown> |
 | [UPowerInstance](../UPowerInstance) | [power_manager](./#power_manager) | <unknown> |
 | [GamescopeInstance](../GamescopeInstance) | [gamescope](./#gamescope) | <unknown> |
-| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [dim_screen_enabled](./#dim_screen_enabled) | true |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [dim_after_inactivity_mins](./#dim_after_inactivity_mins) | 5 |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [dim_percent](./#dim_percent) | 10 |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [dim_when_charging](./#dim_when_charging) | true |
-| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [auto_suspend_enabled](./#auto_suspend_enabled) | true |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [suspend_after_inactivity_mins](./#suspend_after_inactivity_mins) | 20 |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [suspend_when_charging](./#suspend_when_charging) | false |
+| [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [lock_after_inactivity_mins](./#lock_after_inactivity_mins) | 5 |
 | [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [dim_timer](./#dim_timer) | <unknown> |
 | [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [suspend_timer](./#suspend_timer) | <unknown> |
 | [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [gamescope_timer](./#gamescope_timer) | <unknown> |
+| [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) | [lock_timer](./#lock_timer) | <unknown> |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [dimmed](./#dimmed) | false |
 | [Dictionary](https://docs.godotengine.org/en/stable/classes/class_dictionary.html) | [prev_brightness](./#prev_brightness) | {} |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [supports_brightness](./#supports_brightness) | <unknown> |
@@ -29,6 +32,11 @@ TODO: Use inputmanager to send power_save events for every input!!
 | [Dictionary[int, int]](https://docs.godotengine.org/en/stable/classes/class_dictionary.html) | [gamescope_input_counters](./#gamescope_input_counters) | {} |
 | [CustomLogger](../CustomLogger) | [logger](./#logger) | <unknown> |
 
+## Methods
+
+| Returns | Signature |
+| ------- | --------- |
+| void | [apply_settings](./#apply_settings)() |
 
 
 ------------------
@@ -71,15 +79,6 @@ TODO: Use inputmanager to send power_save events for every input!!
 !!! note
     There is currently no description for this property. Please help us by contributing one!
 
-### `dim_screen_enabled`
-
-
-[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) dim_screen_enabled = <span style="color: red;">true</span>
-
-
-!!! note
-    There is currently no description for this property. Please help us by contributing one!
-
 ### `dim_after_inactivity_mins`
 
 
@@ -107,15 +106,6 @@ TODO: Use inputmanager to send power_save events for every input!!
 !!! note
     There is currently no description for this property. Please help us by contributing one!
 
-### `auto_suspend_enabled`
-
-
-[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) auto_suspend_enabled = <span style="color: red;">true</span>
-
-
-!!! note
-    There is currently no description for this property. Please help us by contributing one!
-
 ### `suspend_after_inactivity_mins`
 
 
@@ -129,6 +119,15 @@ TODO: Use inputmanager to send power_save events for every input!!
 
 
 [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) suspend_when_charging = <span style="color: red;">false</span>
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `lock_after_inactivity_mins`
+
+
+[int](https://docs.godotengine.org/en/stable/classes/class_int.html) lock_after_inactivity_mins = <span style="color: red;">5</span>
 
 
 !!! note
@@ -156,6 +155,15 @@ TODO: Use inputmanager to send power_save events for every input!!
 
 
 [Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) gamescope_timer
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `lock_timer`
+
+
+[Timer](https://docs.godotengine.org/en/stable/classes/class_timer.html) lock_timer
 
 
 !!! note
@@ -225,3 +233,16 @@ TODO: Use inputmanager to send power_save events for every input!!
     There is currently no description for this property. Please help us by contributing one!
 
 
+
+
+------------------
+
+## Method Descriptions
+
+### `apply_settings()`
+
+
+void **apply_settings**()
+
+
+Reloads the power settings and re-arms the inactivity timers. Call this after changing any value in the "power" settings section.

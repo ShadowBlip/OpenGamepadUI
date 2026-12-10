@@ -1,0 +1,100 @@
+#!/bin/bash
+# ogui-battery-health <percent>
+#
+# Sample charge limit helper for OpenGamepadUI. The launcher runs this
+# command, looked up in PATH, whenever the configured charge limit changes,
+# passing the percentage as its only argument, so any implementation can be
+# swapped in without changing the launcher.
+#
+# Charge to 80% (battery care) or to 100%. The launcher runs this command
+# with exactly one of those two values.
+#
+# Contract with the launcher:
+#   exit 0    the limit was applied
+#   exit != 0 failure; everything written to stderr is shown to the user
+#
+# Exit codes used by this sample:
+#   1  the battery refused the value
+#   2  bad argument, or the sysfs attribute is not writable by this user
+#   3  no supported charge interface was found
+
+UDEV_RULE_HINT="The battery charge attributes are writable by root only. To let normal users change the limit, run this once:
+
+sudo tee /etc/udev/rules.d/99-ogui-battery-charge.rules >/dev/null <<\"EOF\"
+ACTION!=\"remove\", SUBSYSTEM==\"power_supply\", KERNEL==\"BAT*\", RUN+=\"/bin/sh -c 'chmod 0666 /sys%p/charge_types /sys%p/charge_control_start_threshold /sys%p/charge_control_end_threshold 2>/dev/null; true'\"
+EOF
+
+Then reload: sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=power_supply"
+
+percent="${1:-}"
+if [[ "$percent" != 80 && "$percent" != 100 ]]; then
+	echo "usage: ogui-battery-health <80|100>" >&2
+	exit 2
+fi
+
+shopt -s nullglob
+batteries=(/sys/class/power_supply/BAT*)
+if (( ${#batteries[@]} == 0 )); then
+	echo "no battery found in /sys/class/power_supply" >&2
+	exit 3
+fi
+
+# Pick the interface the same way the launcher detects it: charge thresholds
+# win over the firmware care mode.
+thresholds=()
+care=()
+for bat in "${batteries[@]}"; do
+	if [[ -e "$bat/charge_control_end_threshold" ]]; then
+		thresholds+=("$bat")
+	elif [[ -e "$bat/charge_types" ]]; then
+		care+=("$bat")
+	fi
+done
+
+if (( ${#thresholds[@]} > 0 )); then
+	for bat in "${thresholds[@]}"; do
+		end="$bat/charge_control_end_threshold"
+		start="$bat/charge_control_start_threshold"
+		if ! echo "$percent" > "$end" 2>/dev/null; then
+			if [[ ! -w "$end" ]]; then
+				echo "$(basename "$bat"): cannot write $end" >&2
+				echo "$UDEV_RULE_HINT" >&2
+				exit 2
+			fi
+			# The kernel rejects an end threshold below the start one, so
+			# make room under the start threshold and try once more
+			if [[ -e "$start" ]] && (( $(cat "$start" 2>/dev/null || echo 0) > percent )); then
+				echo "$percent" > "$start" 2>/dev/null
+			fi
+			if ! echo "$percent" > "$end" 2>/dev/null; then
+				echo "$(basename "$bat") refused end threshold $percent" >&2
+				exit 1
+			fi
+		fi
+	done
+	exit 0
+fi
+
+if (( ${#care[@]} > 0 )); then
+	if (( percent >= 100 )); then
+		value=Standard
+	else
+		value=Long_Life
+	fi
+	for bat in "${care[@]}"; do
+		types="$bat/charge_types"
+		if ! echo "$value" > "$types" 2>/dev/null; then
+			if [[ ! -w "$types" ]]; then
+				echo "cannot write $types" >&2
+				echo "$UDEV_RULE_HINT" >&2
+				exit 2
+			fi
+			echo "$(basename "$bat") refused charge mode $value" >&2
+			exit 1
+		fi
+	done
+	exit 0
+fi
+
+echo "no charge control interface found on ${batteries[*]}" >&2
+exit 3

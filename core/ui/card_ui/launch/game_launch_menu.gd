@@ -10,6 +10,8 @@ var InstallManager := preload("res://core/global/install_manager.tres")
 var state_machine := (
 	preload("res://assets/state/state_machines/global_state_machine.tres") as StateMachine
 )
+var menu_state_machine := preload("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+var popup_state_machine := preload("res://assets/state/state_machines/popup_state_machine.tres") as StateMachine
 var launcher_state := preload("res://assets/state/states/game_launcher.tres") as State
 var in_game_state := preload("res://assets/state/states/in_game.tres") as State
 var game_settings_state := preload("res://assets/state/states/game_settings.tres") as State
@@ -150,9 +152,13 @@ func _update_uninstall_button() -> void:
 
 
 func _on_launch() -> void:
-	# Resume if the game is running already
+	# Resume if the game is running already. Setting only the global stack
+	# leaves the menu content (library, launcher page) on screen over the
+	# game; clear the other machines like the running game card does.
 	if LaunchManager.is_running(launch_item.name):
 		state_machine.set_state([in_game_state])
+		menu_state_machine.clear_states()
+		popup_state_machine.clear_states()
 		return
 
 	# If the app isn't installed, install it.
