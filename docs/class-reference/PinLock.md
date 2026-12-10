@@ -12,9 +12,9 @@ The PIN is never stored in plain text: a random salt is generated and a salted S
 | ------- | --------- |
 | void | [sync_sleep_guard](./#sync_sleep_guard)() |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [is_enabled](./#is_enabled)() |
-| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [privacy_mode](./#privacy_mode)() |
-| void | [set_privacy_mode](./#set_privacy_mode)(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html)) |
-| [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [privacy_key_for](./#privacy_key_for)(event: [InputEvent](https://docs.godotengine.org/en/stable/classes/class_inputevent.html)) |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [show_pin](./#show_pin)() |
+| void | [set_show_pin](./#set_show_pin)(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html)) |
+| [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [pin_key_for](./#pin_key_for)(event: [InputEvent](https://docs.godotengine.org/en/stable/classes/class_inputevent.html)) |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_pin](./#has_pin)() |
 | [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [generate_salt](./#generate_salt)() |
 | void | [set_pin](./#set_pin)(pin: [String](https://docs.godotengine.org/en/stable/classes/class_string.html), salt: [String](https://docs.godotengine.org/en/stable/classes/class_string.html)) |
@@ -47,27 +47,27 @@ Arms or disarms the logind sleep guard to match the lock's enabled state. Call a
 
 
 Returns whether the PIN lock is enabled.
-### `privacy_mode()`
+### `show_pin()`
 
 
-[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **privacy_mode**()
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **show_pin**()
 
 
-Returns whether controller PIN entry (privacy mode) is enabled.
-### `set_privacy_mode()`
+Returns whether the lock screen shows typed PIN digits instead of masking them. Hidden by default so onlookers cannot read the code off the screen.
+### `set_show_pin()`
 
 
-void **set_privacy_mode**(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html))
+void **set_show_pin**(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html))
 
 
-Enables or disables controller PIN entry (privacy mode).
-### `privacy_key_for()`
+Enables or disables showing typed PIN digits on the lock screen.
+### `pin_key_for()`
 
 
-[String](https://docs.godotengine.org/en/stable/classes/class_string.html) **privacy_key_for**(event: [InputEvent](https://docs.godotengine.org/en/stable/classes/class_inputevent.html))
+[String](https://docs.godotengine.org/en/stable/classes/class_string.html) **pin_key_for**(event: [InputEvent](https://docs.godotengine.org/en/stable/classes/class_inputevent.html))
 
 
-Returns the privacy-mode key a controller event stands for: a digit, "back" for backspace, or "" when the event is not a mapped button. Both press and release match so menus can consume the whole pair and keep the keypad's own gamepad shortcuts from firing as well.  InputPlumber delivers every press twice (the raw SDL event and an injected action carrying a dbus_path meta, like the PIN menus' own guards): the injected action always counts, the raw event only while InputPlumber is not running. Keyboard events and the engine's automatic action copies never match, so typing stays a separate path.
+Returns the PIN-screen key a controller event stands for: a digit, "back" for backspace, or "" when the event is not a mapped button. Both press and release match so menus can consume the whole pair and keep the keypad's own gamepad shortcuts from firing as well.  InputPlumber delivers every press twice (the raw SDL event and an injected action carrying a dbus_path meta, like the PIN menus' own guards): the injected action always counts, the raw event only while InputPlumber is not running. Keyboard events and the engine's automatic action copies never match, so typing stays a separate path.
 ### `has_pin()`
 
 

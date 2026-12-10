@@ -22,7 +22,7 @@ var logger := Log.get_logger("GeneralSettings")
 @onready var update_button := $%UpdateButton
 @onready var themes_container := $%ThemeButtonContainer
 @onready var pin_toggle := $%PinToggle
-@onready var privacy_toggle := $%PrivacyToggle
+@onready var show_pin_toggle := $%ShowPinToggle
 @onready var set_pin_button := $%SetPinButton
 @onready var remove_pin_button := $%RemovePinButton
 
@@ -127,10 +127,10 @@ func _ready() -> void:
 
 	# Configure the PIN lock controls
 	pin_toggle.button_pressed = PinLock.is_enabled()
-	privacy_toggle.button_pressed = PinLock.privacy_mode()
+	show_pin_toggle.button_pressed = PinLock.show_pin()
 	_refresh_pin_buttons()
 	pin_toggle.toggled.connect(_on_pin_lock_toggled)
-	privacy_toggle.toggled.connect(_on_privacy_toggled)
+	show_pin_toggle.toggled.connect(_on_show_pin_toggled)
 	set_pin_button.pressed.connect(_open_pin_setup.bind(false))
 	remove_pin_button.pressed.connect(_open_pin_setup.bind(true))
 
@@ -255,9 +255,9 @@ func _on_pin_lock_toggled(toggled: bool) -> void:
 	PinLock.set_enabled(toggled)
 
 
-# Reacts to the "Controller PIN entry" toggle (privacy mode).
-func _on_privacy_toggled(toggled: bool) -> void:
-	PinLock.set_privacy_mode(toggled)
+# Reacts to the "Show PIN digits" toggle.
+func _on_show_pin_toggled(toggled: bool) -> void:
+	PinLock.set_show_pin(toggled)
 
 
 # Opens the full-screen PIN dialog above everything. When a code is already
@@ -271,8 +271,16 @@ func _open_pin_setup(remove: bool) -> void:
 	get_tree().root.add_child(_pin_setup_menu)
 
 
-# The setup dialog closed (saved, removed or cancelled): update the rows.
+# The setup dialog closed (saved, removed or cancelled): update the rows and
+# put focus back on the PIN row.
 func _on_pin_setup_closed() -> void:
 	_refresh_pin_buttons()
-	if set_pin_button.is_visible_in_tree():
-		set_pin_button.grab_focus()
+	if not set_pin_button.is_visible_in_tree():
+		return
+	# The row itself is a PanelContainer, which cannot hold focus: grabbing it
+	# is a silent no-op and the input manager would then drop focus on the
+	# first focusable control of the whole UI. Grab the button inside the row,
+	# deferred so it lands after the dialog's own focus release.
+	var focus_target := FocusGroup.find_focusable([set_pin_button])
+	if focus_target != null:
+		focus_target.grab_focus.call_deferred()
