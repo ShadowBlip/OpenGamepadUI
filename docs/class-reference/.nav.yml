@@ -28,6 +28,7 @@ nav:
   - ./Command.md
   - ./ComponentTextInput.md
   - ./CompositeDevice.md
+  - ./ControllerLightingMenu.md
   - ./Cpu.md
   - ./CpuCore.md
   - ./CursorHider.md
@@ -37,6 +38,7 @@ nav:
   - ./DRMCardInfoAMD.md
   - ./DRMCardInfoIntel.md
   - ./DRMCardPort.md
+  - ./DeckyClient.md
   - ./Dialog.md
   - ./DiskManager.md
   - ./DisplayManager.md
@@ -82,6 +84,7 @@ nav:
   - ./HandheldPlatform.md
   - ./HardwareManager.md
   - ./HardwareManager.GPUInfo.md
+  - ./HuesyncClient.md
   - ./InputIcon.md
   - ./InputIconKeyboardMapping.md
   - ./InputIconManager.md
