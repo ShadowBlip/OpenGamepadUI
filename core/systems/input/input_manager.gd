@@ -302,6 +302,11 @@ func _main_menu_input(event: InputEvent) -> void:
 	if event.is_pressed():
 		return
 
+	# The menu leads to the game launcher, so it must not open on top of
+	# the PIN lock screen.
+	if PinLock.is_locked():
+		return
+
 	# Open the main menu
 	var state := popup_state_machine.current_state()
 
@@ -317,6 +322,11 @@ func _main_menu_input(event: InputEvent) -> void:
 func _on_quick_bar_open(event: InputEvent) -> void:
 	# Only act on press events
 	if not event.is_pressed():
+		return
+
+	# Like the main menu, the quick bar must stay closed while the device
+	# is PIN locked.
+	if PinLock.is_locked():
 		return
 
 	var state := popup_state_machine.current_state()

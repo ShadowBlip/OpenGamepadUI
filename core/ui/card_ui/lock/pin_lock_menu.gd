@@ -180,6 +180,7 @@ func _try_submit() -> void:
 
 func _unlock() -> void:
 	logger.info("Unlock submitted, popping lock state")
+	PinLock.note_unlocked()
 	PinLock.reset_failures()
 	menu_state_machine.remove_state(state)
 	unlocked.emit()
