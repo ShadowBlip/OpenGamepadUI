@@ -1,4 +1,4 @@
-[gd_scene load_steps=49 format=3 uid="uid://fhriwlhm0lcj"]
+[gd_scene load_steps=50 format=3 uid="uid://fhriwlhm0lcj"]
 
 [ext_resource type="PackedScene" uid="uid://n83wlhmmsu3j" path="res://core/systems/input/input_manager.tscn" id="1_34t85"]
 [ext_resource type="Script" uid="uid://dcv2u3sn10dg5" path="res://core/ui/card_ui/card_ui.gd" id="1_f8851"]
@@ -32,6 +32,7 @@
 [ext_resource type="ResourceRegistry" uid="uid://bsr58xihnpn1j" path="res://core/systems/resource/resource_registry.tres" id="15_ne50o"]
 [ext_resource type="PackedScene" uid="uid://cu4l0d1joc37w" path="res://core/ui/card_ui/navigation/in-game_notification.tscn" id="16_bcudw"]
 [ext_resource type="Script" uid="uid://ompm0veql0ng" path="res://core/systems/ipc/pipe_manager.gd" id="17_s6ods"]
+[ext_resource type="Script" uid="uid://cw2j0aw571n3m" path="res://core/systems/input/cursor_hider.gd" id="17_cursh"]
 [ext_resource type="PackedScene" uid="uid://vf4sij64f82b" path="res://core/ui/common/osk/on_screen_keyboard.tscn" id="18_462u5"]
 [ext_resource type="PackedScene" uid="uid://c4pinlockmen1" path="res://core/ui/card_ui/lock/pin_lock_menu.tscn" id="25_pin01"]
 [ext_resource type="PackedScene" uid="uid://doft5r1y37j1" path="res://core/ui/components/volume_indicator.tscn" id="18_g4maw"]
@@ -97,6 +98,9 @@ script = ExtResource("1_f8851")
 
 [node name="InputIconProcessor" type="Node" parent="."]
 script = ExtResource("3_y116l")
+
+[node name="CursorHider" type="Node" parent="."]
+script = ExtResource("17_cursh")
 
 [node name="Gamescope" type="Node" parent="."]
 script = ExtResource("4_ksi1t")

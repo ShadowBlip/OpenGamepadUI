@@ -30,6 +30,7 @@ nav:
   - ./CompositeDevice.md
   - ./Cpu.md
   - ./CpuCore.md
+  - ./CursorHider.md
   - ./CustomLogger.md
   - ./DBusDevice.md
   - ./DRMCardInfo.md
