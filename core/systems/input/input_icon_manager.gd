@@ -132,10 +132,10 @@ var _special_actions := {
 	},
 	"ogui_screenshot": {
 		InputType.GAMEPAD: {
-			# InputManager triggers the screenshot on ogui_west while guide is
-			# held. ogui_west is joypad button 3, the top face button (Y on Xbox
-			# layouts), which InputPlumber names "West".
-			"paths": ["joypad/guide", "joypad/y"],
+			# InputManager triggers the screenshot on ogui_east while guide is
+			# held. ogui_east is joypad button 1, the right face button (B on
+			# Xbox layouts), which InputPlumber names "East".
+			"paths": ["joypad/guide", "joypad/b"],
 		},
 		InputType.KEYBOARD_MOUSE: {
 			"paths": ["key/print_screen"],
