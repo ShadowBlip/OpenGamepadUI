@@ -82,12 +82,16 @@ func _ready() -> void:
 	var privacy := PinLock.privacy_mode()
 	osk.set_joypad_glyphs_visible(privacy)
 	osk.set_focus_highlight_visible(not privacy)
+	# Privacy mode: the keyboard's global Y-as-backspace shortcut must not
+	# edit the field behind the PIN mapping, same rule as the lock menu.
+	osk.y_backspace_enabled = not privacy
 	if privacy:
 		cancel_button.text = "Cancel (hold B)"
 	osk.open()
 
 
 func _exit_tree() -> void:
+	osk.y_backspace_enabled = true
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
 
@@ -115,12 +119,23 @@ func _on_submitted() -> void:
 func _advance() -> void:
 	if _done or _busy:
 		return
+	# The lockout is shared with the lock screen: verifying the current PIN
+	# here is the same attack surface.
+	var left := PinLock.lockout_seconds_left()
+	if left > 0:
+		msg_label.text = "Too many attempts. Try again in %s" % PinLock.format_lockout(left)
+		return
 
 	if _stage == 0:
 		# Verify the existing code before allowing any change.
 		if not PinLock.verify(pin_field.text):
-			await _show_error("That PIN is not correct")
+			var locked_for := PinLock.register_failure()
+			if locked_for > 0:
+				await _show_error("Too many attempts. Try again in %s" % PinLock.format_lockout(locked_for))
+			else:
+				await _show_error("That PIN is not correct")
 			return
+		PinLock.reset_failures()
 		pin_field.text = ""
 		if mode == MODE_REMOVE:
 			_done = true
@@ -204,6 +219,14 @@ func _input(event: InputEvent) -> void:
 	# mapped buttons type (B deletes, or cancels when held), so Escape and
 	# the Cancel button are the only other ways out of the dialog.
 	if PinLock.privacy_mode() and _privacy_input(event):
+		return
+
+	# Outside privacy mode the ring and keys still need navigation and
+	# activation, but no other controller input may leak to the settings
+	# menu behind or to global shortcuts (ogui_search rides a lone north,
+	# the quick bar rides a south with the guide modifier). Guide stays
+	# alive. Same rule as the lock menu.
+	if not PinLock.privacy_mode() and _swallow_controller_event(event):
 		return
 
 	# B / Escape / the on-screen Cancel button dismiss the dialog. The event
@@ -357,7 +380,17 @@ func _privacy_input(event: InputEvent) -> bool:
 		elif event.pressed:
 			_privacy_type(privacy_key)
 		return true
+	# Privacy mode: eat every remaining controller event so nothing disturbs
+	# the dialog behind the PIN field - notably the ogui_search the input
+	# manager injects alongside a plain north press. Guide stays alive.
 	if (
+		(
+			event.has_meta("dbus_path")
+			or event is InputEventJoypadButton
+			or event is InputEventJoypadMotion
+		)
+		and not event.is_action("ogui_guide")
+	) or (
 		event.is_action_pressed("ui_accept")
 		or event.is_action_pressed("ogui_south")
 		or event.is_action_pressed("ui_left")
@@ -368,6 +401,32 @@ func _privacy_input(event: InputEvent) -> bool:
 		get_viewport().set_input_as_handled()
 		return true
 	return false
+
+
+# Eats every controller event this dialog does not need, presses and releases
+# alike, so no global shortcut can fire over it: the input manager injects
+# ogui_search alongside a lone north press and the quick bar alongside a
+# south pressed with the guide modifier. The ui_* navigation and activation
+# actions and Guide are kept. Same rule as the lock menu.
+func _swallow_controller_event(event: InputEvent) -> bool:
+	if not (
+		event.has_meta("dbus_path")
+		or event is InputEventJoypadButton
+		or event is InputEventJoypadMotion
+	):
+		return false
+	if (
+		event.is_action("ui_left")
+		or event.is_action("ui_right")
+		or event.is_action("ui_up")
+		or event.is_action("ui_down")
+		or event.is_action("ui_accept")
+		or event.is_action("ui_cancel")
+		or event.is_action("ogui_guide")
+	):
+		return false
+	get_viewport().set_input_as_handled()
+	return true
 
 
 # Types a mapped button's digit, mirroring the physical keyboard path in

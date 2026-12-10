@@ -34,6 +34,12 @@ enum MODE_SHIFT {
 ## [code]false[/code] for keyboards which must stay on screen, like the PIN
 ## entry lock keypad.
 @export var closable := true
+
+## Whether a Y button release acts as backspace for the focused text field
+## while the keyboard is open. The PIN lock keypad disables this in privacy
+## mode, where every controller press belongs to the PIN mapping and the
+## field must not be edited behind the user's back.
+@export var y_backspace_enabled := true
 var _mode_shift: MODE_SHIFT = MODE_SHIFT.OFF
 var _last_input_focus: int
 # Shared stylebox used to hide the focus highlight of keys (PIN privacy mode).
@@ -306,7 +312,7 @@ func _input(event: InputEvent) -> void:
 			return
 		instance.close()
 		return 
-	if event.is_action_released("ogui_north"):
+	if y_backspace_enabled and event.is_action_released("ogui_north"):
 		var key := KeyboardKeyConfig.new()
 		key.input = InputEventKey.new()
 		key.input.keycode = KEY_BACKSPACE

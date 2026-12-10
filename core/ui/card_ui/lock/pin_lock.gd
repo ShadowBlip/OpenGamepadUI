@@ -12,6 +12,13 @@ const SECTION := "security.pin_lock"
 
 ## Controller button actions typed as PIN digits in privacy mode: dpad for
 ## 1-4, triggers and shoulders for 5-8, face buttons for 9 and 0.
+##
+## The face button entries look crossed because Xbox-style pads follow the
+## kernel's letter aliases: input-event-codes.h defines BTN_X as BTN_NORTH
+## and BTN_Y as BTN_WEST, so xpad, the Deck, and Sunshine's Xbox emulation
+## all report a press of Y as BTN_WEST and of X as BTN_NORTH. The input
+## icons follow the same aliases (joypad/y is the north texture), so the
+## keypad's glyph badges stay truthful with these bindings.
 const PRIVACY_BUTTON_DIGITS := {
 	"ui_up": "1",
 	"ui_left": "2",
@@ -21,12 +28,21 @@ const PRIVACY_BUTTON_DIGITS := {
 	"ogui_right_trigger": "6",
 	"ogui_tab_left": "7",
 	"ogui_tab_right": "8",
-	"ogui_north": "9",
-	"ogui_west": "0",
+	"ogui_west": "9",
+	"ogui_north": "0",
 }
 
 ## Action whose button acts as backspace in privacy mode.
 const PRIVACY_BACK_ACTION := "ogui_east"
+
+## Consecutive wrong PINs accepted before lockouts start.
+const FREE_ATTEMPTS := 3
+
+## Lockout durations in minutes. The first wrong PIN past FREE_ATTEMPTS locks
+## for the first entry and every wrong PIN after that escalates to the next
+## one; the last entry (an hour) repeats from then on. Attempts are blocked
+## while locked out, so a duration can never change mid-wait.
+const LOCKOUT_MINUTES := [1, 5, 10, 20, 30, 60, 60, 60]
 
 ## Sleep-guard helper (see the script header): holds logind's sleep delay
 ## inhibitor so the PIN screen is drawn BEFORE the machine suspends.
@@ -124,6 +140,7 @@ static func clear_pin() -> void:
 	settings.set_value(SECTION, "enabled", false)
 	settings.erase_section_key(SECTION, "salt")
 	settings.erase_section_key(SECTION, "hash")
+	reset_failures()
 
 
 ## Enables or disables the lock without changing the stored code.
@@ -140,6 +157,50 @@ static func verify(pin: String) -> bool:
 	if salt == "" or stored == "":
 		return false
 	return _hash(salt, pin) == stored
+
+
+## Records a wrong PIN entry. Once past FREE_ATTEMPTS this starts a lockout,
+## escalating to the next LOCKOUT_MINUTES entry with every further wrong PIN.
+## Returns the lockout length in seconds, 0 while still inside the free
+## attempts.
+static func register_failure() -> int:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	var fails := int(settings.get_value(SECTION, "fail_count", 0)) + 1
+	settings.set_value(SECTION, "fail_count", fails)
+	if fails < FREE_ATTEMPTS:
+		return 0
+	var step := mini(fails - FREE_ATTEMPTS, LOCKOUT_MINUTES.size() - 1)
+	var seconds: int = LOCKOUT_MINUTES[step] * 60
+	settings.set_value(SECTION, "lockout_until", Time.get_unix_time_from_system() + seconds)
+	return seconds
+
+
+## Seconds remaining before another PIN attempt is allowed, 0 when there is
+## no lockout. The end time is stored as a UTC epoch, so the penalty survives
+## restarts; moving the system clock is the one way around it.
+static func lockout_seconds_left() -> int:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	var until := float(settings.get_value(SECTION, "lockout_until", 0.0))
+	return maxi(int(ceil(until - Time.get_unix_time_from_system())), 0)
+
+
+## Returns whether PIN entry is currently locked out.
+static func is_locked_out() -> bool:
+	return lockout_seconds_left() > 0
+
+
+## Clears the wrong-attempt count and any lockout. Call after a correct PIN.
+static func reset_failures() -> void:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	settings.erase_section_key(SECTION, "fail_count")
+	settings.erase_section_key(SECTION, "lockout_until")
+
+
+## Formats a lockout duration as h:mm:ss or m:ss for display.
+static func format_lockout(seconds: int) -> String:
+	if seconds >= 3600:
+		return "%d:%02d:%02d" % [seconds / 3600, (seconds % 3600) / 60, seconds % 60]
+	return "%d:%02d" % [seconds / 60, seconds % 60]
 
 
 ## Raises the lock screen immediately if the lock is enabled. Called when the
