@@ -5,7 +5,14 @@ var steam_disks := load("res://core/systems/disks/steam_removable_media_manager.
 
 const drive_card_scene: PackedScene = preload("res://core/ui/components/drive_card.tscn")
 
+# How often the drive list is re-read while this menu is visible
+const AUTO_REFRESH_INTERVAL := 5.0
+
 var logger := Log.get_logger("DisksMenu", Log.LEVEL.INFO)
+
+var _pending_devices: Array[BlockDevice] = []
+var _rebuild_pending := false
+var _refresh_timer := Timer.new()
 
 @onready var container: VBoxContainer = $%DriveCardContainer
 @onready var focus_group: FocusGroup = $%FocusGroup
@@ -18,11 +25,57 @@ func _ready():
 		return
 
 	udisks2.unprotected_devices_updated.connect(_on_drives_updated)
-	_on_drives_updated(udisks2.get_unprotected_devices())
+
+	_refresh_timer.wait_time = AUTO_REFRESH_INTERVAL
+	_refresh_timer.timeout.connect(_auto_refresh)
+	add_child(_refresh_timer)
+
+	visibility_changed.connect(_on_visibility_changed)
+	_on_visibility_changed()
+
+	_queue_rebuild(udisks2.get_unprotected_devices())
+
+
+func _on_visibility_changed() -> void:
+	if visible:
+		_refresh_timer.start()
+	else:
+		_refresh_timer.stop()
+
+
+func _auto_refresh() -> void:
+	if not is_visible_in_tree():
+		return
+	_queue_rebuild(udisks2.get_unprotected_devices())
 
 
 func _on_drives_updated(devices: Array[BlockDevice]) -> void:
-	logger.debug("Got updated drives")
+	_queue_rebuild(devices)
+
+
+# Coalesces refresh requests so a burst of device signals rebuilds the card
+# list once at the end of the frame, using the latest data.
+func _queue_rebuild(devices: Array[BlockDevice]) -> void:
+	_pending_devices = devices
+	if _rebuild_pending:
+		return
+	_rebuild_pending = true
+	_rebuild.call_deferred()
+
+
+func _rebuild() -> void:
+	_rebuild_pending = false
+	var devices := _pending_devices
+	logger.debug("Rebuilding drive list")
+
+	# Release focus before any drive card below is freed. A freed control that
+	# stays focused, or keeps viewport connections, crashes the engine when
+	# the focus machinery touches it next.
+	var viewport := get_viewport()
+	if viewport:
+		var focus_owner := viewport.gui_get_focus_owner()
+		if focus_owner and is_ancestor_of(focus_owner):
+			viewport.gui_release_focus()
 
 	# Clear the current grid of items
 	var keep_nodes := [focus_group]

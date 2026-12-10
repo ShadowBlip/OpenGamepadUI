@@ -25,6 +25,8 @@ signal shrink_finished
 
 var tween: Tween
 var shrink_signal: String
+var base_height := 0.0
+var settled := true
 
 
 func _ready() -> void:
@@ -45,6 +47,7 @@ func _on_shrink_signal():
 
 
 func grow() -> void:
+	settled = false
 	if tween:
 		tween.kill()
 	tween = get_tree().create_tween()
@@ -54,6 +57,7 @@ func grow() -> void:
 		content_size = content_container.size.y
 
 	var target_size := target.size.y + content_size
+	base_height = target.size.y
 	content_container.visible = false
 	tween.tween_property(target, "custom_minimum_size", Vector2(0, target_size), grow_speed)
 	if inside_panel:
@@ -68,11 +72,16 @@ func grow() -> void:
 		tween.tween_property(content_container, "modulate", Color(1, 1, 1, 1), grow_speed)
 	
 	var on_finished := func():
+		# The tween invalidates itself when done, after which is_finished()
+		# reports false, so completion is tracked here instead of by polling
+		# the tween.
+		settled = true
 		effect_finished.emit()
 	tween.tween_callback(on_finished)
 
 
 func shrink() -> void:
+	settled = false
 	if tween:
 		tween.kill()
 	tween = get_tree().create_tween()
@@ -87,8 +96,27 @@ func shrink() -> void:
 		tween.tween_property(content_container, "visible", false, 0)
 	tween.tween_property(target, "custom_minimum_size", Vector2(0, 0), grow_speed)
 	var on_finished := func():
+		base_height = 0
+		settled = true
 		shrink_finished.emit()
 	tween.tween_callback(on_finished)
+
+
+# Keeps the target's height matched to the content while grown, so the card
+# shrinks or grows when rows inside the content change visibility. The height
+# is re-checked every frame instead of on a container signal because nested
+# containers deep in the content do not always re-sort their ancestors, and
+# the minimum size of the content only depends on the content itself, so an
+# unchanged check here can never loop with the layout.
+func _process(_delta: float) -> void:
+	if base_height <= 0 or not content_container or not content_container.visible:
+		return
+	if not settled:
+		return
+
+	var wanted := base_height + content_container.get_combined_minimum_size().y
+	if not is_equal_approx(target.custom_minimum_size.y, wanted):
+		target.custom_minimum_size.y = wanted
 
 
 ## Recursively calculates the total height of all children for the given node

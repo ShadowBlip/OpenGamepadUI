@@ -12,6 +12,7 @@ The [PipeManager](../PipeManager) creates a named pipe in `/run/user/<uid>/openg
 | ---- | ---- | ------- |
 | [LaunchManager](../LaunchManager) | [launch_manager](./#launch_manager) | <unknown> |
 | [LibraryManager](../LibraryManager) | [library_manager](./#library_manager) | <unknown> |
+| [NotificationManager](../NotificationManager) | [notification_manager](./#notification_manager) | <unknown> |
 | [SettingsManager](../SettingsManager) | [settings_manager](./#settings_manager) | <unknown> |
 | [FifoReader](../FifoReader) | [pipe](./#pipe) |  |
 | [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [pipe_path](./#pipe_path) |  |
@@ -43,6 +44,15 @@ The [PipeManager](../PipeManager) creates a named pipe in `/run/user/<uid>/openg
 
 
 [LibraryManager](../LibraryManager) library_manager
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `notification_manager`
+
+
+[NotificationManager](../NotificationManager) notification_manager
 
 
 !!! note
