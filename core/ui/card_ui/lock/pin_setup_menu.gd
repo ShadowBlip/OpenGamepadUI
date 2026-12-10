@@ -86,7 +86,8 @@ func _ready() -> void:
 	osk.set_joypad_glyphs_visible(true)
 	osk.set_focus_highlight_visible(false)
 	osk.y_backspace_enabled = false
-	cancel_button.text = "Cancel (hold B)"
+	cancel_button.text = ""
+	_build_cancel_hint()
 	osk.open()
 
 
@@ -94,6 +95,37 @@ func _exit_tree() -> void:
 	osk.y_backspace_enabled = true
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
+
+
+# The cancel button reads "Cancel (hold <B>)" where the B is the glyph of the
+# B-equivalent button on the controller in use (see InputIcon), not a letter.
+func _build_cancel_hint() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cancel_button.add_child(center)
+
+	var hint := HBoxContainer.new()
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.add_theme_constant_override("separation", 6)
+	center.add_child(hint)
+
+	hint.add_child(_cancel_hint_label("Cancel (hold"))
+	var icon := InputIcon.new()
+	# Force the controller icon: the hold-to-cancel gesture is pad-only.
+	icon.force_type = 2
+	icon.path = "joypad/b"
+	icon.max_width = cancel_button.get_theme_font_size("font_size") + 10
+	hint.add_child(icon)
+	hint.add_child(_cancel_hint_label(")"))
+
+
+func _cancel_hint_label(hint_text: String) -> Label:
+	var label := Label.new()
+	label.text = hint_text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", cancel_button.get_theme_font_size("font_size"))
+	return label
 
 
 func _close() -> void:

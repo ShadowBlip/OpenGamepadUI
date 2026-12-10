@@ -114,6 +114,19 @@ static func set_show_pin(enabled: bool) -> void:
 	settings.set_value(SECTION, "show_pin", enabled)
 
 
+## Returns whether switching to the desktop session must be confirmed with
+## the PIN first. Only takes effect while the lock itself is enabled.
+static func desktop_lock_enabled() -> bool:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	return settings.get_value(SECTION, "desktop_lock", false)
+
+
+## Enables or disables the PIN confirmation for switching to the desktop.
+static func set_desktop_lock_enabled(enabled: bool) -> void:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	settings.set_value(SECTION, "desktop_lock", enabled)
+
+
 ## Returns the PIN-screen key a controller event stands for: a digit,
 ## "back" for backspace, or "" when the event is not a mapped button. Both
 ## press and release match so menus can consume the whole pair and keep the
