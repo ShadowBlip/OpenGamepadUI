@@ -30,8 +30,20 @@ enum MODE_SHIFT {
 
 @export var layout: KeyboardLayout
 @export var instance: KeyboardInstance = preload("res://core/global/keyboard_instance.tres")
+## Whether the user can close the keyboard (e.g. by pressing B). Set to
+## [code]false[/code] for keyboards which must stay on screen, like the PIN
+## entry lock keypad.
+@export var closable := true
+
+## Whether a Y button release acts as backspace for the focused text field
+## while the keyboard is open. The PIN lock keypad disables this in privacy
+## mode, where every controller press belongs to the PIN mapping and the
+## field must not be edited behind the user's back.
+@export var y_backspace_enabled := true
 var _mode_shift: MODE_SHIFT = MODE_SHIFT.OFF
 var _last_input_focus: int
+# Shared stylebox used to hide the focus highlight of keys (PIN privacy mode).
+var _empty_focus := StyleBoxEmpty.new()
 var logger := Log.get_logger("OSK", Log.LEVEL.INFO)
 
 @onready var rows_container := $%KeyboardRowsContainer as VBoxContainer
@@ -103,6 +115,12 @@ func populate_keyboard() -> void:
 				if is_shortcut_key:
 					button.expand_icon = true
 					button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			
+			# Remember an advertised controller glyph so set_joypad_glyphs_visible
+			# can swap it in later, with the shortcut icon to restore afterwards.
+			if key.joypad_glyph != "":
+				button.set_meta("joypad_glyph", key.joypad_glyph)
+				button.set_meta("default_icon", button.icon)
 			
 			# Connect the keyboard key to a method to handle key presses
 			button.button_up.connect(_on_key_pressed.bind(key))
@@ -236,6 +254,45 @@ func set_layout(key_layout: KeyboardLayout) -> void:
 	layout_changed.emit()
 
 
+## Shows a controller button glyph on every key whose layout defines a
+## [member KeyboardKeyConfig.joypad_glyph], hiding the shortcut icon those
+## keys normally carry. The PIN keypad uses this to advertise its controller
+## mapping.
+func set_joypad_glyphs_visible(show_glyphs: bool) -> void:
+	for key_button in _all_keys():
+		var glyph := key_button.get_meta("joypad_glyph", "") as String
+		if glyph == "":
+			continue
+		if not show_glyphs:
+			key_button.icon = key_button.get_meta("default_icon") as Texture2D
+			continue
+		var textures := input_icons.parse_path(glyph, "", InputIconManager.InputType.GAMEPAD)
+		if textures.size() > 0:
+			key_button.icon = textures[0]
+			key_button.expand_icon = true
+			key_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+## Hides the controller/keyboard focus highlight on all keys. Pointer hover
+## and press feedback stay, but keyboard or controller input can no longer
+## reveal which key holds focus. Used by the PIN keypad's privacy mode.
+func set_focus_highlight_visible(show_highlight: bool) -> void:
+	for key_button in _all_keys():
+		if show_highlight:
+			key_button.remove_theme_stylebox_override("focus")
+		else:
+			key_button.add_theme_stylebox_override("focus", _empty_focus)
+
+
+# Every key button of the populated keyboard, in layout order.
+func _all_keys() -> Array[Button]:
+	var buttons: Array[Button] = []
+	for row in rows_container.get_children():
+		for child in (row as HBoxContainer).get_children():
+			buttons.append(child as Button)
+	return buttons
+
+
 # Sets the keyboard mode shift (i.e. pressing the "shift" key)
 func set_mode_shift(mode: MODE_SHIFT) -> void:
 	_mode_shift = mode
@@ -250,10 +307,12 @@ func _input(event: InputEvent) -> void:
 	if Input.is_action_pressed("ogui_guide"):
 		return
 	if event.is_action_released("ogui_east"):
-		instance.close()
 		get_viewport().set_input_as_handled()
+		if not closable:
+			return
+		instance.close()
 		return 
-	if event.is_action_released("ogui_north"):
+	if y_backspace_enabled and event.is_action_released("ogui_north"):
 		var key := KeyboardKeyConfig.new()
 		key.input = InputEventKey.new()
 		key.input.keycode = KEY_BACKSPACE
@@ -281,8 +340,10 @@ func _input(event: InputEvent) -> void:
 # Handle input when the keyboard is open and focused
 func _gui_input(event: InputEvent) -> void:
 	if event.is_action_released("ogui_east"):
-		instance.close()
 		get_viewport().set_input_as_handled()
+		if not closable:
+			return
+		instance.close()
 
 
 # Handle all kinds of key presses. Key inputs get processed depending on the

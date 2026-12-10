@@ -14,6 +14,10 @@ class_name InputManager
 ## Reference to the on-screen keyboard instance to open when the OSK action is
 ## pressed.
 var osk := load("res://core/global/keyboard_instance.tres") as KeyboardInstance
+## The menu state machine, used to detect when the PIN lock is displayed.
+var menu_state_machine := preload("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
+## The state which displays the PIN lock menu.
+var pin_lock_state := preload("res://assets/state/states/pin_lock.tres") as State
 
 ## The audio manager to use to adjust the audio when audio input events happen.
 var audio_manager := load("res://core/global/audio_manager.tres") as AudioManager
@@ -167,6 +171,18 @@ func _input(event: InputEvent) -> void:
 				new_focus.grab_focus.call_deferred()
 				return
 
+	# Swallow system menu actions while the PIN lock menu is displayed
+	if menu_state_machine.has_state(pin_lock_state):
+		if (
+			event.is_action("ogui_guide")
+			or event.is_action("ogui_qb")
+			or event.is_action("ogui_osk")
+			or event.is_action("ogui_menu")
+			or event.is_action("ogui_power")
+		):
+			get_viewport().set_input_as_handled()
+			return
+
 	# Handle guide button inputs
 	if event.is_action("ogui_guide"):
 		_guide_input(event)
@@ -286,6 +302,11 @@ func _main_menu_input(event: InputEvent) -> void:
 	if event.is_pressed():
 		return
 
+	# The menu leads to the game launcher, so it must not open on top of
+	# the PIN lock screen.
+	if PinLock.is_locked():
+		return
+
 	# Open the main menu
 	var state := popup_state_machine.current_state()
 
@@ -301,6 +322,11 @@ func _main_menu_input(event: InputEvent) -> void:
 func _on_quick_bar_open(event: InputEvent) -> void:
 	# Only act on press events
 	if not event.is_pressed():
+		return
+
+	# Like the main menu, the quick bar must stay closed while the device
+	# is PIN locked.
+	if PinLock.is_locked():
 		return
 
 	var state := popup_state_machine.current_state()

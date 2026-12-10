@@ -14,6 +14,7 @@ A key configuration is one key that is part of a [KeyboardLayout](../KeyboardLay
 | [InputEventKey](https://docs.godotengine.org/en/stable/classes/class_inputeventkey.html) | [input](./#input) |  |
 | [InputEventKey](https://docs.godotengine.org/en/stable/classes/class_inputeventkey.html) | [mode_shift_input](./#mode_shift_input) |  |
 | [Texture2D](https://docs.godotengine.org/en/stable/classes/class_texture2d.html) | [icon](./#icon) |  |
+| [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [joypad_glyph](./#joypad_glyph) | "" |
 | [float](https://docs.godotengine.org/en/stable/classes/class_float.html) | [stretch_ratio](./#stretch_ratio) | 1.0 |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [action](./#action) | 0 |
 
@@ -56,6 +57,13 @@ The keyboard event associated with this key when SHIFT is being held
 
 
 An icon to display for this key on the on-screen keyboard
+### `joypad_glyph`
+
+
+[String](https://docs.godotengine.org/en/stable/classes/class_string.html) joypad_glyph = <span style="color: red;">""</span>
+
+
+An optional controller glyph path (e.g. "joypad/north") shown on this key by [method OnScreenKeyboard.set_joypad_glyphs_visible](https://docs.godotengine.org/en/stable/classes/class_method onscreenkeyboard.set_joypad_glyphs_visible.html) to advertise a keypad's controller mapping.
 ### `stretch_ratio`
 
 

@@ -18,6 +18,22 @@ var first_boot_state := preload("res://assets/state/states/first_boot_menu.tres"
 var home_state := preload("res://assets/state/states/home.tres") as State
 var in_game_state := preload("res://assets/state/states/in_game.tres") as State
 var osk_state := preload("res://assets/state/states/osk.tres") as State
+var pin_lock_state := preload("res://assets/state/states/pin_lock.tres") as State
+
+# Wall/monotonic clock pair sampled at boot and by the watchdog; the
+# drift between them detects suspend/resume (see _on_sleep_watch_timeout).
+var _last_wall_ms := 0.0
+var _last_ticks_ms := 0.0
+# Change-token maintained by the systemd sleep hook
+# (packaging/systemd-sleep/ogui-pin-lock.sh). A systemd sleep hook runs on
+# every real suspend and resume - power button, lid close, hibernate or an
+# external systemctl suspend - so the token is the deterministic signal
+# that the device slept; the clock-drift check below stays as a fallback
+# for when the hook is not installed.
+const SLEEP_TRANSITION_PATH := "/run/opengamepadui/sleep-transition"
+# Last sampled token ("absent" while the file does not exist yet); "" until
+# the very first sample, which only records the state it starts in.
+var _sleep_sample := ""
 var power_state := preload("res://assets/state/states/power_menu.tres") as State
 
 var PID: int = OS.get_process_id()
@@ -198,8 +214,13 @@ func _on_game_state_entered(_from: State) -> void:
 			continue
 		(child as Control).visible = false
 
-	# Clear all menu states
+	# Clear all menu states. An active PIN lock survives the clear: the lock
+	# closes the on-screen keyboard when it is raised, and dismissing that
+	# popup re-enters this handler, which must not then pop the lock itself.
+	var lock_was_up := menu_state_machine.has_state(pin_lock_state)
 	menu_state_machine.clear_states()
+	if lock_was_up:
+		menu_state_machine.push_state(pin_lock_state)
 
 
 ## Invoked when the in-game state is exited
@@ -285,10 +306,83 @@ func _on_boot_video_player_finished() -> void:
 		# Initialize the state machine with its initial state
 		menu_state_machine.push_state(home_state)
 
+	# Show the PIN lock over the current menu if it is enabled.
+	if PinLock.is_enabled():
+		menu_state_machine.push_state(pin_lock_state)
+	PinLock.sync_sleep_guard()
+
+	# Watch for suspend/resume so the device re-locks when it wakes.
+	_last_wall_ms = Time.get_unix_time_from_system() * 1000.0
+	_last_ticks_ms = Time.get_ticks_msec()
+	var sleep_watch := Timer.new()
+	sleep_watch.name = "SleepWatch"
+	sleep_watch.wait_time = 0.25
+	sleep_watch.timeout.connect(_on_sleep_watch_timeout)
+	add_child(sleep_watch)
+	sleep_watch.start()
+
 
 ## Called when any unhandled input reaches the main node
+# Re-locks the device after it resumes from suspend.
+func _on_sleep_watch_timeout() -> void:
+	var slept := false
+
+	# Deterministic capture first: the sleep hook rewrites its transition
+	# token on every suspend (pre) and wake (post). Reacting to the pre
+	# event even raises the lock shortly before an externally-triggered
+	# sleep takes the screen away. A token appearing where none was before
+	# counts too, so the FIRST sleep after boot is captured even when the
+	# hook (or an injected write) created the file after OGUI started.
+	var sample := "absent"
+	if FileAccess.file_exists(SLEEP_TRANSITION_PATH):
+		var hook_file := FileAccess.open(SLEEP_TRANSITION_PATH, FileAccess.READ)
+		if hook_file != null:
+			var token := hook_file.get_as_text().strip_edges()
+			if token != "":
+				sample = token
+			elif _sleep_sample != "absent":
+				# File truncated but still empty: mid-write race, keep the
+				# previous sample and re-check on the next poll.
+				sample = _sleep_sample
+	if _sleep_sample == "":
+		_sleep_sample = sample
+	elif sample != _sleep_sample and sample != "absent":
+		_sleep_sample = sample
+		logger.info("SLEEPWATCH sleep-hook transition: " + sample)
+		slept = true
+
+	var wall_ms := Time.get_unix_time_from_system() * 1000.0
+	var ticks_ms := Time.get_ticks_msec()
+	var wall_delta_ms := wall_ms - _last_wall_ms
+	var ticks_delta_ms := ticks_ms - _last_ticks_ms
+	var drift_ms := wall_delta_ms - ticks_delta_ms
+	_last_wall_ms = wall_ms
+	_last_ticks_ms = ticks_ms
+	# Fallback for systems without the sleep hook: two ways a suspend/resume
+	# shows up, depending on how the hypervisor restores the guest clocks -
+	# either the wall clock gained time the monotonic clock did not (drift),
+	# or the monotonic clock itself jumped far past the timer's 250 ms period
+	# while both clocks stayed aligned.
+	if drift_ms > 5000.0 or ticks_delta_ms > 10000.0:
+		logger.info("SLEEPWATCH wake: wall_delta=%d ticks_delta=%d drift=%d" % [wall_delta_ms, ticks_delta_ms, drift_ms])
+		slept = true
+
+	if slept and not menu_state_machine.has_state(pin_lock_state) and PinLock.is_enabled():
+		logger.info("SLEEPWATCH pushing lock state")
+		call_deferred("push_state", pin_lock_state)
+
+
+func push_state(state: State) -> void:
+	menu_state_machine.push_state(state)
+
+
 func _input(event: InputEvent) -> void:
 	if not event.is_action("ogui_power"):
+		return
+
+	# The power/suspend button is disabled while the device is PIN locked.
+	if menu_state_machine.has_state(pin_lock_state):
+		get_viewport().set_input_as_handled()
 		return
 
 	# Handle power events
@@ -306,6 +400,14 @@ func _input(event: InputEvent) -> void:
 		for connection in power_timer.timeout.get_connections():
 			power_timer.timeout.disconnect(connection["callable"] as Callable)
 		power_timer.stop()
+		# Lock the device as part of suspending so the PIN screen is already
+		# displayed before the system sleeps, not only once it wakes up.
+		PinLock.lock_now()
+		# Do not sleep until the lock screen has actually been presented:
+		# wait for the next frames to finish drawing so the display can
+		# never show anything other than the PIN screen when it powers off.
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
 		var output: Array = []
 		if OS.execute("systemctl", ["suspend"], output) != OK:
 			logger.warn("Failed to suspend: '" + output[0] + "'")
