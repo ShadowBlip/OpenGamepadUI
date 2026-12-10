@@ -14,6 +14,8 @@ The PIN is never stored in plain text: a random salt is generated and a salted S
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [is_enabled](./#is_enabled)() |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [show_pin](./#show_pin)() |
 | void | [set_show_pin](./#set_show_pin)(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html)) |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [desktop_lock_enabled](./#desktop_lock_enabled)() |
+| void | [set_desktop_lock_enabled](./#set_desktop_lock_enabled)(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html)) |
 | [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [pin_key_for](./#pin_key_for)(event: [InputEvent](https://docs.godotengine.org/en/stable/classes/class_inputevent.html)) |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_pin](./#has_pin)() |
 | [String](https://docs.godotengine.org/en/stable/classes/class_string.html) | [generate_salt](./#generate_salt)() |
@@ -61,6 +63,20 @@ void **set_show_pin**(enabled: [bool](https://docs.godotengine.org/en/stable/cla
 
 
 Enables or disables showing typed PIN digits on the lock screen.
+### `desktop_lock_enabled()`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **desktop_lock_enabled**()
+
+
+Returns whether switching to the desktop session must be confirmed with the PIN first. Only takes effect while the lock itself is enabled.
+### `set_desktop_lock_enabled()`
+
+
+void **set_desktop_lock_enabled**(enabled: [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html))
+
+
+Enables or disables the PIN confirmation for switching to the desktop.
 ### `pin_key_for()`
 
 
