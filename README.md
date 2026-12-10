@@ -38,6 +38,14 @@ you to remap gamepad input to mouse and keyboard inputs.
 - Launch games from multiple sources
 - Automatic artwork downloading
 - Plugin architecture
+- Quick bar with expandable cards for controller lighting, performance, quick settings, and notifications
+- Controller LED lighting through the HueSync Decky plugin: effect modes, colours, speed, brightness, and power button LED
+- Device PIN lock with controller, touch, and keyboard entry, and locking on suspend
+- Screenshots of the focused game or the whole screen through hotkeys
+- Audio settings with input device selection and microphone volume
+- Battery charge limit and configurable inactivity power behaviour
+- Touch-friendly network and Bluetooth settings, including pairing controllers from the menu
+- ...and more
 
 ## Documentation
 
