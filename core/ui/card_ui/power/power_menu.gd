@@ -13,12 +13,19 @@ var logger := Log.get_logger("PowerMenu")
 @onready var shutdown_button := $%ShutdownButton
 @onready var desktop_button := $%DesktopButton
 @onready var exit_button := $%ExitButton
+@onready var exit_separator := $%HSeparator
 @onready var cancel_button := $%CancelButton
 
 ## Desktop session switching only works on systems that ship the Plasma
 ## session and the SteamOS autologin helper (deckify / SteamOS-style setups).
 const PLASMA_SESSION_FILE := "/usr/share/wayland-sessions/plasma.desktop"
 const SESSION_SELECT_HELPER := "/usr/lib/steamos/steam-set-session"
+
+## Quitting OpenGamepadUI is only meaningful when it runs as a sub-launcher
+## inside a desktop session, so the Exit button is opt-in: it shows only when
+## OGUI_ENABLE_EXIT_BUTTON is set to a truthy value.
+const EXIT_BUTTON_ENV := "OGUI_ENABLE_EXIT_BUTTON"
+const TRUTHY := ["1", "true", "yes", "on", "enable", "enabled"]
 
 
 # Called when the node enters the scene tree for the first time.
@@ -31,6 +38,10 @@ func _ready() -> void:
 	desktop_button.button_down.connect(_on_switch_desktop)
 	exit_button.button_down.connect(_on_exit)
 	cancel_button.button_up.connect(_on_cancel)
+
+	var show_exit := OS.get_environment(EXIT_BUTTON_ENV).to_lower() in TRUTHY
+	exit_button.visible = show_exit
+	exit_separator.visible = show_exit
 
 
 func _on_state_entered(_from: State) -> void:
