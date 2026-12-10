@@ -82,7 +82,7 @@ theme_override_constants/separation = 10
 [node name="FocusGroup" parent="MarginContainer/VBoxContainer/UpdateSection" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom") instance=ExtResource("3_36sdt")]
 current_focus = NodePath("../AutoUpdateToggle")
 wrap_focus = false
-focus_neighbor_bottom = NodePath("../../ThemeButtonContainer/FocusGroup")
+focus_neighbor_bottom = NodePath("../../PinSection/FocusGroup")
 
 [node name="UpdatesLabel" parent="MarginContainer/VBoxContainer/UpdateSection" instance=ExtResource("5_caxj0")]
 layout_mode = 2
@@ -126,6 +126,49 @@ description = "System language"
 layout_mode = 2
 text = "Theme"
 
+[node name="PinSection" type="VBoxContainer" parent="MarginContainer/VBoxContainer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="FocusGroup" parent="MarginContainer/VBoxContainer/PinSection" node_paths=PackedStringArray("current_focus", "focus_neighbor_bottom", "focus_neighbor_top") instance=ExtResource("3_36sdt")]
+current_focus = NodePath("../PinToggle")
+wrap_focus = false
+focus_neighbor_top = NodePath("../../UpdateSection/FocusGroup")
+focus_neighbor_bottom = NodePath("../../ThemeButtonContainer/FocusGroup")
+
+[node name="PinLockLabel" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("5_caxj0")]
+layout_mode = 2
+text = "Security"
+
+[node name="PinToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Require PIN on start and wake"
+separator_visible = false
+description = "Ask for the 6-digit PIN when the device boots or resumes from suspend"
+
+[node name="ShowPinToggle" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("6_ghdw1")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Show PIN digits"
+separator_visible = false
+description = "Show the digits as they are typed on the lock screen instead of hiding them"
+
+[node name="SetPinButton" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("12_3b8j5")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "PIN code"
+button_text = "Set PIN"
+
+[node name="RemovePinButton" parent="MarginContainer/VBoxContainer/PinSection" instance=ExtResource("12_3b8j5")]
+unique_name_in_owner = true
+layout_mode = 2
+text = "PIN code"
+button_text = "Remove PIN"
+show_label = false
+visible = false
+
 [node name="ThemeButtonContainer" type="HFlowContainer" parent="MarginContainer/VBoxContainer"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -136,7 +179,7 @@ theme_override_constants/v_separation = 10
 current_focus = NodePath("../ThemeDraculaButton")
 wrap_focus = false
 focus_neighbor_bottom = NodePath("../../VBoxContainer3/FocusGroup")
-focus_neighbor_top = NodePath("../../VBoxContainer/FocusGroup")
+focus_neighbor_top = NodePath("../../PinSection/FocusGroup")
 
 [node name="ThemeDraculaButton" parent="MarginContainer/VBoxContainer/ThemeButtonContainer" instance=ExtResource("7_qenel")]
 custom_minimum_size = Vector2(158, 0)

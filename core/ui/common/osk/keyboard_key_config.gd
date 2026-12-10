@@ -26,6 +26,10 @@ enum ACTION {
 @export var mode_shift_input: InputEventKey
 ## An icon to display for this key on the on-screen keyboard
 @export var icon: Texture2D
+## An optional controller glyph path (e.g. "joypad/north") shown on this key
+## by [method OnScreenKeyboard.set_joypad_glyphs_visible] to advertise a
+## keypad's controller mapping.
+@export var joypad_glyph: String = ""
 ## How much space relative to other keys in the row to take up
 @export var stretch_ratio: float = 1
 ## An action for TYPE.SPECIAL keys to take

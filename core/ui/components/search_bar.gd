@@ -25,12 +25,36 @@ func _on_text_changed(new_text: String) -> void:
 
 # Handle GUI input to request opening the on-screen keyboard.
 func _gui_input(event: InputEvent) -> void:
+	# A single tap means "I want to type", the way a text field behaves on a
+	# phone. Touches synthesized from mouse events must not take this path so
+	# the double-click rule below keeps its meaning. The event is not
+	# consumed, so focus and caret placement still happen as usual.
+	if event is InputEventScreenTouch and event.pressed \
+			and not event.is_from_emulation():
+		_open_keyboard()
+
 	if not has_focus():
 		return
+	
+	# A double click means "I want to type", matching the gamepad flow of
+	# focusing with X then opening the keyboard with A. A single click never
+	# opens the keyboard, even if the bar still holds focus from before.
+	# The event is not consumed, so the caret still moves to the click.
+	if event is InputEventMouseButton \
+			and event.pressed \
+			and event.double_click \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		_open_keyboard()
+		return
+	
 	if not event.is_action_released("ogui_south"):
 		return
 	
+	_open_keyboard()
+
+
+# Enters the state this bar lives in and opens the virtual keyboard.
+func _open_keyboard() -> void:
 	if state_machine.current_state() != library_state:
 		state_machine.push_state(library_state)
-		
 	keyboard.open(keyboard_context)

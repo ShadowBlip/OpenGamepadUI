@@ -21,6 +21,14 @@ var in_game_state := load("res://assets/state/states/in_game.tres") as State
 var osk_state := preload("res://assets/state/states/osk.tres") as State
 var input_icons := load("res://core/systems/input/input_icon_manager.tres") as InputIconManager
 
+# A touchscreen tap reaches Godot twice per tap: the raw touch plus the
+# core-pointer event X reports alongside it. Both activate the key button, so
+# one tap would type two characters. The echoes of one tap land within a
+# frame or two of each other; swallow a re-activation of the same key that
+# fast. Physical key repeat is exempt because it is an intentional stream.
+var _last_press_token := ""
+var _last_press_msec := 0
+
 # Different states of mode shift (i.e. when the user presses "shift" or "caps")
 enum MODE_SHIFT {
 	OFF,
@@ -30,8 +38,24 @@ enum MODE_SHIFT {
 
 @export var layout: KeyboardLayout
 @export var instance: KeyboardInstance = preload("res://core/global/keyboard_instance.tres")
+## Whether the user can close the keyboard (e.g. by pressing B). Set to
+## [code]false[/code] for keyboards which must stay on screen, like the PIN
+## entry lock keypad.
+@export var closable := true
+
+## Whether a Y button release acts as backspace for the focused text field
+## while the keyboard is open. The PIN lock keypad disables this in privacy
+## mode, where every controller press belongs to the PIN mapping and the
+## field must not be edited behind the user's back.
+@export var y_backspace_enabled := true
 var _mode_shift: MODE_SHIFT = MODE_SHIFT.OFF
 var _last_input_focus: int
+# Whether this keyboard is logically open. Visibility is driven by the
+# opened/closed signals, so the flag keeps closes idempotent when an explicit
+# close and the osk_state removal race each other.
+var _is_open := false
+# Shared stylebox used to hide the focus highlight of keys (PIN privacy mode).
+var _empty_focus := StyleBoxEmpty.new()
 var logger := Log.get_logger("OSK", Log.LEVEL.INFO)
 
 @onready var rows_container := $%KeyboardRowsContainer as VBoxContainer
@@ -46,6 +70,11 @@ func _ready() -> void:
 		return
 	instance.keyboard_opened.connect(open)
 	instance.keyboard_closed.connect(close)
+	# Another popup (e.g. the quick bar opened by guide or its meta-key
+	# equivalent) can replace the osk_state without closing the keyboard.
+	# Treat the state going away as a close so the keyboard can never linger
+	# on screen as a ghost that is visible but no longer owns input focus.
+	osk_state.state_removed.connect(close)
 	populate_keyboard()
 
 
@@ -104,8 +133,19 @@ func populate_keyboard() -> void:
 					button.expand_icon = true
 					button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			
-			# Connect the keyboard key to a method to handle key presses
-			button.button_up.connect(_on_key_pressed.bind(key))
+			# Remember an advertised controller glyph so set_joypad_glyphs_visible
+			# can swap it in later, with the shortcut icon to restore afterwards.
+			if key.joypad_glyph != "":
+				button.set_meta("joypad_glyph", key.joypad_glyph)
+				button.set_meta("default_icon", button.icon)
+			
+			# Connect the keyboard key to a method to handle key presses.
+			# Activation happens on press, not release: the raw touch and the
+			# core-pointer echo fire at different phases (the echo completes
+			# its press and release the moment the finger lands, the touch
+			# releases when it lifts), so on button_up a hold longer than the
+			# dedup window below would type the key twice.
+			button.button_down.connect(_on_key_pressed.bind(key))
 			
 			# Create a callback when the keyboard mode changes (i.e. shift is pressed)
 			var on_mode_shift := func _on_mode_shift(mode: MODE_SHIFT) -> void:
@@ -119,6 +159,9 @@ func populate_keyboard() -> void:
 			button_rows[idx].append(button)
 		idx += 1
 		
+	# Add the hide button before wiring focus so the top row can point at it.
+	var hide_button := _add_hide_button()
+
 	# Loop through all created buttons and setup focus
 	for y in range(button_rows.size()):
 		for x in range(button_rows[y].size()):
@@ -129,9 +172,12 @@ func populate_keyboard() -> void:
 			button.focus_neighbor_left = (row[x-1] as Button).get_path()
 
 			# UP
-			var row_above := button_rows[y-1]
-			var top := _nearest_neighbor(x, row.size(), row_above.size())
-			button.focus_neighbor_top = (row_above[top] as Button).get_path()
+			if y == 0 and hide_button:
+				button.focus_neighbor_top = hide_button.get_path()
+			else:
+				var row_above := button_rows[y-1]
+				var top := _nearest_neighbor(x, row.size(), row_above.size())
+				button.focus_neighbor_top = (row_above[top] as Button).get_path()
 
 			# RIGHT
 			var right := x+1
@@ -150,7 +196,37 @@ func populate_keyboard() -> void:
 			button.focus_next = button.focus_neighbor_right
 			button.focus_previous = button.focus_neighbor_left
 
+	# The hide button sits above the top row, right-aligned: down and left
+	# land on the key under it, up and right dead-end on itself so focus
+	# cannot escape to the controls behind the keyboard.
+	if hide_button and not button_rows.is_empty() and not button_rows[0].is_empty():
+		var top_row: Array = button_rows[0]
+		var below := top_row[top_row.size() - 1] as Button
+		hide_button.focus_neighbor_bottom = below.get_path()
+		hide_button.focus_neighbor_left = below.get_path()
+		hide_button.focus_neighbor_top = hide_button.get_path()
+		hide_button.focus_neighbor_right = hide_button.get_path()
+
 	instance.keyboard_populated.emit()
+
+
+# Adds the button that hides the keyboard, above the keys. It is rebuilt with
+# the layout because populate_keyboard() frees every child of the container.
+# Keyboards that must stay on screen, like the PIN entry keypad, get none.
+func _add_hide_button() -> Button:
+	if not closable:
+		return null
+	var button := Button.new()
+	button.text = "Hide keyboard"
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	# Close through the keyboard instance like the B button does: that path
+	# also returns focus to the target field. OSK.close() alone would leave
+	# the target with FOCUS_NONE and focus stranded on this (now hidden)
+	# button, so nothing could open the keyboard again.
+	button.pressed.connect(instance.close)
+	rows_container.add_child(button)
+	rows_container.move_child(button, 0)
+	return button
 
 
 
@@ -169,14 +245,14 @@ func _nearest_neighbor(idx: int, from_size: int, to_size: int) -> int:
 # Opens the OSK with the given context. The keyboard context determines where
 # keyboard inputs should go, and how to handle submits.
 func open() -> void:
-	# Grab focus on the first key in the first row
-	for r in rows_container.get_children():
-		var row := r as HBoxContainer
-		for k in row.get_children():
-			var key := k as Button
-			key.grab_focus.call_deferred()
-			break
-		break
+	_is_open = true
+	# Grab focus on the first key in the first row. This is deferred and
+	# visibility-checked: every keyboard in the tree shares the global
+	# keyboard instance and receives "opened", so a keyboard that is not
+	# on screen (e.g. another menu's keypad) must not pull focus away from
+	# the one being shown. Focus on an invisible key makes gamepad
+	# navigation leave the keyboard on the very first button press.
+	_grab_first_key_focus.call_deferred()
 
 	# Try to scroll any scroll containers to the target node
 	var target := instance.context.target
@@ -209,8 +285,29 @@ func open() -> void:
 	opened.emit()
 
 
+# Grabs focus on the first key, unless this keyboard is not on screen. See
+# open() for why the visibility check matters.
+func _grab_first_key_focus() -> void:
+	if not is_visible_in_tree():
+		return
+	for r in rows_container.get_children():
+		var row := r as HBoxContainer
+		if row == null:
+			continue
+		for k in row.get_children():
+			var key := k as Button
+			key.grab_focus()
+			return
+
+
 # Closes the OSK
 func close() -> void:
+	# Idempotent: close() removes the osk_state below, and the state's
+	# state_removed signal routes back here. Only the first caller acts.
+	if not _is_open:
+		return
+	_is_open = false
+
 	# Remove the OSK state
 	popup_state_machine.remove_state(osk_state)
 
@@ -236,6 +333,49 @@ func set_layout(key_layout: KeyboardLayout) -> void:
 	layout_changed.emit()
 
 
+## Shows a controller button glyph on every key whose layout defines a
+## [member KeyboardKeyConfig.joypad_glyph], hiding the shortcut icon those
+## keys normally carry. The PIN keypad uses this to advertise its controller
+## mapping.
+func set_joypad_glyphs_visible(show_glyphs: bool) -> void:
+	for key_button in _all_keys():
+		var glyph := key_button.get_meta("joypad_glyph", "") as String
+		if glyph == "":
+			continue
+		if not show_glyphs:
+			key_button.icon = key_button.get_meta("default_icon") as Texture2D
+			continue
+		var textures := input_icons.parse_path(glyph, "", InputIconManager.InputType.GAMEPAD)
+		if textures.size() > 0:
+			key_button.icon = textures[0]
+			key_button.expand_icon = true
+			key_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+## Hides the controller/keyboard focus highlight on all keys. Pointer hover
+## and press feedback stay, but keyboard or controller input can no longer
+## reveal which key holds focus. Used by the PIN keypad's privacy mode.
+func set_focus_highlight_visible(show_highlight: bool) -> void:
+	for key_button in _all_keys():
+		if show_highlight:
+			key_button.remove_theme_stylebox_override("focus")
+		else:
+			key_button.add_theme_stylebox_override("focus", _empty_focus)
+
+
+# Every key button of the populated keyboard, in layout order.
+func _all_keys() -> Array[Button]:
+	var buttons: Array[Button] = []
+	# The hide button lives in the rows container too but is not a key row.
+	for row in rows_container.get_children():
+		var hbox := row as HBoxContainer
+		if hbox == null:
+			continue
+		for child in hbox.get_children():
+			buttons.append(child as Button)
+	return buttons
+
+
 # Sets the keyboard mode shift (i.e. pressing the "shift" key)
 func set_mode_shift(mode: MODE_SHIFT) -> void:
 	_mode_shift = mode
@@ -249,11 +389,20 @@ func _input(event: InputEvent) -> void:
 	# Block propagation of any input if guide is held, avoids conflicts.
 	if Input.is_action_pressed("ogui_guide"):
 		return
+	# A physical keyboard stays usable while the OSK is shown: the target field
+	# gave up focus to the keys, so forward real key presses into it directly.
+	if event is InputEventKey and event.pressed and event.physical \
+			and instance.context \
+			and instance.context.type == KeyboardContext.TYPE.GODOT:
+		_handle_physical_key(event as InputEventKey)
+		return
 	if event.is_action_released("ogui_east"):
-		instance.close()
 		get_viewport().set_input_as_handled()
+		if not closable:
+			return
+		instance.close()
 		return 
-	if event.is_action_released("ogui_north"):
+	if y_backspace_enabled and event.is_action_released("ogui_north"):
 		var key := KeyboardKeyConfig.new()
 		key.input = InputEventKey.new()
 		key.input.keycode = KEY_BACKSPACE
@@ -281,8 +430,27 @@ func _input(event: InputEvent) -> void:
 # Handle input when the keyboard is open and focused
 func _gui_input(event: InputEvent) -> void:
 	if event.is_action_released("ogui_east"):
-		instance.close()
 		get_viewport().set_input_as_handled()
+		if not closable:
+			return
+		instance.close()
+
+
+# Route a physical key press into the target field using the same handlers as
+# the on-screen keys. Modifiers alone are ignored (shift+letter already arrives
+# with the shifted unicode), as are keys the field handlers do not understand.
+func _handle_physical_key(event: InputEventKey) -> void:
+	match event.keycode:
+		KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_LEFT, KEY_RIGHT:
+			pass
+		_:
+			if event.unicode <= 0:
+				return
+	
+	var key := KeyboardKeyConfig.new()
+	key.input = event
+	get_viewport().set_input_as_handled()
+	_on_key_pressed(key)
 
 
 # Handle all kinds of key presses. Key inputs get processed depending on the
@@ -291,6 +459,13 @@ func _on_key_pressed(key: KeyboardKeyConfig) -> void:
 	if not instance.context:
 		logger.warn("Keyboard context not set, nowhere to send key input.")
 		return
+	if not key.input.echo:
+		var token := "%d:%d" % [key.input.keycode, key.input.unicode]
+		var now := Time.get_ticks_msec()
+		if token == _last_press_token and now - _last_press_msec < 90:
+			return
+		_last_press_token = token
+		_last_press_msec = now
 
 	match instance.context.type:
 		KeyboardContext.TYPE.GODOT:
