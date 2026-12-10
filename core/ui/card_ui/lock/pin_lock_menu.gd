@@ -16,6 +16,10 @@ signal unlocked
 
 var menu_state_machine := preload("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
 var keyboard_instance := load("res://core/global/keyboard_instance.tres") as KeyboardInstance
+var gamescope := load("res://core/systems/gamescope/gamescope.tres") as GamescopeInstance
+var input_plumber := load("res://core/systems/input/input_plumber.tres") as InputPlumberInstance
+var global_state_machine := preload("res://assets/state/state_machines/global_state_machine.tres") as StateMachine
+var in_game_state := preload("res://assets/state/states/in_game.tres") as State
 
 # The keyboard context routing numpad input into the PIN field.
 var _context: KeyboardContext
@@ -72,6 +76,8 @@ func _on_entered() -> void:
 	osk.set_focus_highlight_visible(not privacy)
 	# Grab focus on the first key of the numpad.
 	osk.open()
+	# Take controller input from a running game so the keypad is usable.
+	_route_input_to_lock(true)
 	# A lockout recorded before a restart takes effect immediately.
 	if PinLock.lockout_seconds_left() > 0:
 		_enter_lockout()
@@ -80,9 +86,33 @@ func _on_entered() -> void:
 ## Called when the menu is hidden (the lock state was popped).
 func _on_exited() -> void:
 	logger.info("Lock menu exited")
+	_route_input_to_lock(false)
 	osk.y_backspace_enabled = true
 	if keyboard_instance.context == _context:
 		keyboard_instance.set_context(null)
+
+
+# Over a running game, InputPlumber passes gamepad events to the game and
+# gamescope keeps X11 input focus off our window, so the lock would see no
+# controller input. Repeat the handoff the card UI performs when leaving the
+# in-game state: take the full intercept and the input focus while shown,
+# hand both back when hidden. If the game exited while the lock was up, the
+# card UI already restored its own routing and the same values are applied
+# again here, which is exactly what that state wants.
+func _route_input_to_lock(grab: bool) -> void:
+	if not global_state_machine.has_state(in_game_state):
+		return
+	input_plumber.set_intercept_mode(
+		InputPlumberInstance.INTERCEPT_MODE_ALL if grab
+		else InputPlumberInstance.INTERCEPT_MODE_PASS
+	)
+	var xwayland := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
+	if xwayland == null:
+		return
+	var ogui_windows := xwayland.get_windows_for_pid(OS.get_process_id())
+	if ogui_windows.is_empty():
+		return
+	xwayland.set_input_focus(ogui_windows[0], 1 if grab else 0)
 
 
 # Automatically submit once all 6 digits have been entered.
