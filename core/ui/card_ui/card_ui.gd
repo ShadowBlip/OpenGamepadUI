@@ -49,6 +49,10 @@ var overlay_window_id := 0
 @onready var fade_texture := $%FadeTexture as TextureRect
 @onready var power_timer := $%PowerTimer as Timer
 @onready var settings_menu := $%SettingsMenu as Control
+@onready var context_bar := $MenuContent/BottomMargin/VBoxContainer/ContextBar as Control
+
+# Whether the hint bar was visible before the on-screen keyboard covered it.
+var _context_bar_shown_before_osk := true
 @onready var input_manager := get_tree().get_first_node_in_group("input_manager") as InputManager
 
 var logger = Log.get_logger("Main", Log.LEVEL.INFO)
@@ -154,6 +158,14 @@ func _ready() -> void:
 			state_machine.push_state(popup_state)
 		else:
 			state_machine.remove_state(popup_state)
+		# The hint bar sits behind the on-screen keyboard, where its taps go
+		# nowhere, so hide it while the keyboard is up and restore it to
+		# whatever state it had before the keyboard opened.
+		if to == osk_state:
+			_context_bar_shown_before_osk = context_bar.visible
+			context_bar.visible = false
+		elif _from == osk_state:
+			context_bar.visible = _context_bar_shown_before_osk
 		# Keep the blur in sync with the popup stack: the on-screen keyboard
 		# needs the game behind it sharp to type into. Only while a menu or
 		# popup still covers the game; back in-game the enter handler turns
