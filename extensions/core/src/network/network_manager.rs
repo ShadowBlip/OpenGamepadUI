@@ -26,6 +26,11 @@ use zbus::fdo::{ManagedObjects, ObjectManagerProxy};
 
 use godot::{classes::Engine, obj::WithBaseField, prelude::*};
 use zbus::names::BusName;
+use zbus::zvariant::ObjectPath;
+
+use crate::dbus::networkmanager::{
+    connection::ConnectionProxyBlocking, settings::SettingsProxyBlocking,
+};
 
 const NETWORK_MANAGER_BUS: &str = "org.freedesktop.NetworkManager";
 const OBJECT_MANAGER_PATH: &str = "/org/freedesktop";
@@ -267,6 +272,117 @@ impl NetworkManagerInstance {
         }
 
         devices
+    }
+
+    /// Deactivates an active connection. The saved connection remains, so
+    /// the network can be connected to again later.
+    #[func]
+    pub fn deactivate_connection(&self, connection: Gd<NetworkActiveConnection>) {
+        let Some(proxy) = self.proxy.as_ref() else {
+            log::error!("Unable to deactivate connection: NetworkManager is not running");
+            return;
+        };
+        let path = connection.bind().get_dbus_path().to_string();
+        let Ok(path) = ObjectPath::try_from(path) else {
+            log::error!("Unable to deactivate connection: active connection has no DBus path");
+            return;
+        };
+        if let Err(error) = proxy.deactivate_connection(&path) {
+            log::error!("Failed to deactivate connection: {error}");
+        }
+    }
+
+    /// Returns the SSIDs of all saved wireless connections
+    #[func]
+    pub fn get_saved_wireless_ssids(&self) -> PackedStringArray {
+        let mut ssids = PackedStringArray::new();
+        for (ssid, _) in self.saved_wireless_connections() {
+            if !ssids.contains(&ssid) {
+                ssids.push(&ssid);
+            }
+        }
+
+        ssids
+    }
+
+    /// Deletes the saved wireless connection with the given SSID. Returns
+    /// true when a matching saved connection was found and removed.
+    #[func]
+    pub fn delete_wireless_connection(&self, ssid: GString) -> bool {
+        let target = ssid.to_string();
+        let Some((_, path)) = self
+            .saved_wireless_connections()
+            .into_iter()
+            .find(|(saved_ssid, _)| *saved_ssid == target)
+        else {
+            log::warn!("No saved wireless connection found for SSID: {ssid}");
+            return false;
+        };
+
+        let Ok(conn) = get_dbus_system_blocking() else {
+            log::error!("Unable to delete wireless connection: no DBus connection");
+            return false;
+        };
+        let proxy = ConnectionProxyBlocking::builder(&conn)
+            .path(path)
+            .and_then(|builder| builder.build());
+        match proxy {
+            Ok(proxy) => match proxy.delete() {
+                Ok(_) => true,
+                Err(error) => {
+                    log::error!("Failed to delete wireless connection {ssid}: {error}");
+                    false
+                }
+            },
+            Err(error) => {
+                log::error!("Unable to reach saved connection {ssid}: {error}");
+                false
+            }
+        }
+    }
+
+    /// Returns the SSID and DBus path of every saved wireless settings
+    /// connection
+    fn saved_wireless_connections(&self) -> Vec<(String, zbus::zvariant::OwnedObjectPath)> {
+        let mut found = Vec::new();
+
+        let Ok(conn) = get_dbus_system_blocking() else {
+            return found;
+        };
+        let Ok(settings) = SettingsProxyBlocking::new(&conn) else {
+            return found;
+        };
+        let Ok(paths) = settings.list_connections() else {
+            return found;
+        };
+
+        for path in paths {
+            let Ok(connection) = ConnectionProxyBlocking::builder(&conn)
+                .path(path.clone())
+                .and_then(|builder| builder.build())
+            else {
+                continue;
+            };
+            let Ok(settings_map) = connection.get_settings() else {
+                continue;
+            };
+            let Some(ssid_bytes) = settings_map
+                .get("802-11-wireless")
+                .and_then(|wireless| wireless.get("ssid"))
+                .and_then(|ssid| ssid.try_clone().ok())
+                .and_then(|owned| Vec::<u8>::try_from(zbus::zvariant::Value::from(owned)).ok())
+            else {
+                continue;
+            };
+
+            let ssid = String::from_utf8_lossy(&ssid_bytes).to_string();
+            if ssid.is_empty() {
+                continue;
+            }
+            found.push((ssid, path));
+        }
+
+        found
     }
 
     /// Returns a HashMap of all the objects managed by this dbus interface
