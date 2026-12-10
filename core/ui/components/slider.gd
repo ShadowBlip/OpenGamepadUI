@@ -95,7 +95,7 @@ func _ready() -> void:
 	slider.drag_ended.connect(on_drag_ended)
 	var on_drag_started := func():
 		drag_started.emit()
-	slider.drag_ended.connect(on_drag_started)
+	slider.drag_started.connect(on_drag_started)
 	var on_changed := func():
 		label_value.text = _get_value_str()
 		changed.emit()

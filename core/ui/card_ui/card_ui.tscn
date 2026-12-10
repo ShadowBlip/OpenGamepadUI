@@ -1,4 +1,4 @@
-[gd_scene load_steps=48 format=3 uid="uid://fhriwlhm0lcj"]
+[gd_scene load_steps=49 format=3 uid="uid://fhriwlhm0lcj"]
 
 [ext_resource type="PackedScene" uid="uid://n83wlhmmsu3j" path="res://core/systems/input/input_manager.tscn" id="1_34t85"]
 [ext_resource type="Script" uid="uid://dcv2u3sn10dg5" path="res://core/ui/card_ui/card_ui.gd" id="1_f8851"]
@@ -17,7 +17,6 @@
 [ext_resource type="Script" uid="uid://cbjiip4mn0xuh" path="res://core/systems/power/power_manager.gd" id="10_opsp8"]
 [ext_resource type="PackedScene" uid="uid://uqkwpeq7f1o" path="res://core/ui/card_ui/library/library_menu.tscn" id="10_uqodp"]
 [ext_resource type="UPowerInstance" uid="uid://pgiv8yxro3n8" path="res://core/systems/power/power_manager.tres" id="11_nk5v7"]
-[ext_resource type="PackedScene" uid="uid://by0i08fw1fwty" path="res://core/ui/card_ui/navigation/top_button_menu.tscn" id="11_x7ns7"]
 [ext_resource type="PackedScene" uid="uid://cd2p3lu01aric" path="res://core/ui/card_ui/navigation/context_bar_menu.tscn" id="12_bstc8"]
 [ext_resource type="PackedScene" uid="uid://jfacx7uys32r" path="res://core/ui/card_ui/main-menu/main_menu.tscn" id="13_46tck"]
 [ext_resource type="PackedScene" uid="uid://cwarv58ju0sow" path="res://core/ui/card_ui/gamepad/gamepad_settings.tscn" id="13_n64ve"]
@@ -32,7 +31,9 @@
 [ext_resource type="ResourceRegistry" uid="uid://bsr58xihnpn1j" path="res://core/systems/resource/resource_registry.tres" id="15_ne50o"]
 [ext_resource type="PackedScene" uid="uid://cu4l0d1joc37w" path="res://core/ui/card_ui/navigation/in-game_notification.tscn" id="16_bcudw"]
 [ext_resource type="Script" uid="uid://ompm0veql0ng" path="res://core/systems/ipc/pipe_manager.gd" id="17_s6ods"]
+[ext_resource type="Script" uid="uid://cw2j0aw571n3m" path="res://core/systems/input/cursor_hider.gd" id="17_cursh"]
 [ext_resource type="PackedScene" uid="uid://vf4sij64f82b" path="res://core/ui/common/osk/on_screen_keyboard.tscn" id="18_462u5"]
+[ext_resource type="PackedScene" uid="uid://c4pinlockmen1" path="res://core/ui/card_ui/lock/pin_lock_menu.tscn" id="25_pin01"]
 [ext_resource type="PackedScene" uid="uid://doft5r1y37j1" path="res://core/ui/components/volume_indicator.tscn" id="18_g4maw"]
 [ext_resource type="PackedScene" uid="uid://bbcd5tclmp2ux" path="res://core/ui/card_ui/navigation/library_loading_notification.tscn" id="20_7tnsn"]
 [ext_resource type="PackedScene" uid="uid://lfm3ps837gy5" path="res://core/ui/card_ui/power/power_menu.tscn" id="20_noim3"]
@@ -96,6 +97,9 @@ script = ExtResource("1_f8851")
 
 [node name="InputIconProcessor" type="Node" parent="."]
 script = ExtResource("3_y116l")
+
+[node name="CursorHider" type="Node" parent="."]
+script = ExtResource("17_cursh")
 
 [node name="Gamescope" type="Node" parent="."]
 script = ExtResource("4_ksi1t")
@@ -219,10 +223,6 @@ theme_override_constants/margin_right = 30
 visible = false
 layout_mode = 2
 
-[node name="ButtonMenu" parent="MenuContent/TopMargin" instance=ExtResource("11_x7ns7")]
-visible = false
-layout_mode = 2
-
 [node name="BottomMargin" type="MarginContainer" parent="MenuContent"]
 layout_mode = 2
 mouse_filter = 2
@@ -321,6 +321,11 @@ content_container = NodePath("../../../OnScreenKeyboardDisplacement")
 on_signal = "opened"
 shrink_signal = "closed"
 on_signal = "opened"
+
+[node name="PinLockMenu" parent="AlwaysVisibleContent" instance=ExtResource("25_pin01")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
 
 [node name="OnScreenKeyboardDisplacement" type="Control" parent="."]
 editor_description = "This is a dummy node with a custom minimum size used for the \"SpacerGrowerEffect\" when the OSK is opened."

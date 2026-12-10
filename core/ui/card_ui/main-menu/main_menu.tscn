@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3 uid="uid://jfacx7uys32r"]
+[gd_scene load_steps=24 format=3 uid="uid://jfacx7uys32r"]
 
 [ext_resource type="Script" uid="uid://2rjbhvykavpu" path="res://core/ui/card_ui/main-menu/main_menu.gd" id="1_3looj"]
 [ext_resource type="PackedScene" uid="uid://shvyhrv5sx3v" path="res://core/systems/state/state_watcher.tscn" id="2_5xlnh"]
@@ -22,6 +22,7 @@
 [ext_resource type="PackedScene" uid="uid://b0cyl6fdqxevn" path="res://core/systems/input/scroller_joystick.tscn" id="19_b6ano"]
 [ext_resource type="Resource" uid="uid://cr544el0cqjlm" path="res://assets/state/state_machines/global_state_machine.tres" id="19_vkv5c"]
 [ext_resource type="Resource" uid="uid://cv3vduo0ojk1u" path="res://assets/state/states/menu.tres" id="20_vym73"]
+[ext_resource type="Resource" uid="uid://bp807nlks8eq1" path="res://assets/state/states/quick_bar_menu.tres" id="21_qbs1t"]
 
 [node name="MainMenu" type="Control"]
 z_index = 20
@@ -131,6 +132,17 @@ on_signal = "button_up"
 [node name="ClearOverlay" parent="PanelContainer/MarginContainer/VBoxContainer/ScrollContainer/MarginContainer/ButtonContainer/HomeButton" instance=ExtResource("6_ris1l")]
 state_machine = ExtResource("4_w4cpu")
 action = 6
+on_signal = "button_up"
+
+[node name="QuickBarMenuButton" parent="PanelContainer/MarginContainer/VBoxContainer/ScrollContainer/MarginContainer/ButtonContainer" instance=ExtResource("11_obt01")]
+layout_mode = 2
+text = "Quick Bar Menu"
+click_focuses = false
+
+[node name="StateUpdater" parent="PanelContainer/MarginContainer/VBoxContainer/ScrollContainer/MarginContainer/ButtonContainer/QuickBarMenuButton" instance=ExtResource("6_ris1l")]
+state_machine = ExtResource("4_w4cpu")
+state = ExtResource("21_qbs1t")
+action = 3
 on_signal = "button_up"
 
 [node name="LibraryButton" parent="PanelContainer/MarginContainer/VBoxContainer/ScrollContainer/MarginContainer/ButtonContainer" instance=ExtResource("11_obt01")]

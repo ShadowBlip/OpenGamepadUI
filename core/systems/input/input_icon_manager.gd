@@ -81,7 +81,10 @@ var _special_actions := {
 	"ogui_osk": {
 		InputType.GAMEPAD: {
 			"paths": ["joypad/keyboard"],
-			"fallback": ["joypad/guide", "joypad/b"],
+			# InputManager triggers the OSK on ogui_north, which is bound to
+			# joypad button 2 (the left-position button: X on Xbox, Square on
+			# PlayStation layouts), not to B.
+			"fallback": ["joypad/guide", "joypad/x"],
 		},
 		InputType.KEYBOARD_MOUSE: {
 			"paths": ["key/alt", "key/4"],
@@ -237,7 +240,7 @@ func parse_path(path: String, mapping_name: String = "", input_type: InputType =
 		if not mapping:
 			logger.warn("Failed to load input icon mapping: " + mapping_path)
 			mapping = load(DEFAULT_MAPPING) as InputIconMapping
-		var texture := mapping.get_texture(path)
+		var texture := mapping.get_texture(_map_face_path(path, mapping))
 		if texture == null:
 			logger.warn("No texture for '" + path + "' found in mapping: " + mapping.name)
 			return textures
@@ -266,7 +269,7 @@ func parse_path(path: String, mapping_name: String = "", input_type: InputType =
 		# Check that the mapping has texture(s) for this action
 		var mapping_has_textures := !special_paths.is_empty()
 		for special_path in special_paths:
-			if not mapping.get_texture(special_path):
+			if not mapping.get_texture(_map_face_path(special_path, mapping)):
 				mapping_has_textures = false
 				break
 
@@ -303,13 +306,29 @@ func parse_path(path: String, mapping_name: String = "", input_type: InputType =
 	# Loop through all of the input paths (i.e. ["key/ctrl", "key/f1"]) and
 	# get the corresponding texture based on the last detected device.
 	for input_path in paths:
-		var texture := mapping.get_texture(input_path) as Texture
+		var texture := mapping.get_texture(_map_face_path(input_path, mapping)) as Texture
 		if not texture:
 			logger.warn("No texture for '" + input_path + "' found in mapping: " + mapping.name)
 			continue
 		textures.push_back(texture)
 
 	return textures
+
+
+## Convert a face-button path that names a Godot joypad button ("joypad/x",
+## "joypad/y") into a path that resolves within the given mapping. Mappings
+## with the Nintendo face layout sit those buttons at the north and west
+## positions, so the paths are swapped to match. Positional paths (i.e.
+## "joypad/north") and anything else are returned unchanged.
+func _map_face_path(path: String, mapping) -> String:
+	if not mapping.get("nintendo_layout"):
+		return path
+	match path:
+		"joypad/x":
+			return "joypad/north"
+		"joypad/y":
+			return "joypad/west"
+	return path
 
 
 ## Load and return the mapping that matches the given device.

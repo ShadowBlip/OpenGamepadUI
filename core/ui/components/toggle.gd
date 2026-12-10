@@ -59,6 +59,12 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 
+	# The switch itself is mouse/touch clickable: mirror what the player
+	# presses on it into the row state and re-emit the row signals.
+	check_button.toggled.connect(_on_check_button_toggled)
+	check_button.button_down.connect(_on_check_button_down)
+	check_button.button_up.connect(_on_check_button_up)
+
 	# Update colors on focus
 	focus_entered.connect(_on_focus.bind(true))
 	focus_exited.connect(_on_focus.bind(false))
@@ -68,6 +74,20 @@ func _ready() -> void:
 	var effective_theme := ThemeUtils.get_effective_theme(self)
 	if effective_theme:
 		_on_theme_changed()
+
+
+func _on_check_button_toggled(is_on: bool) -> void:
+	button_pressed = is_on
+	toggled.emit(is_on)
+
+
+func _on_check_button_down() -> void:
+	button_down.emit()
+	pressed.emit()
+
+
+func _on_check_button_up() -> void:
+	button_up.emit()
 
 
 func _on_theme_changed() -> void:

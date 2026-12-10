@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://sb62l1qao3ce" path="res://core/ui/card_ui_overlay_mode/card_ui_overlay_mode.gd" id="2_3ptao"]
 [ext_resource type="PackedScene" uid="uid://bxnb8t7i08vma" path="res://core/systems/input/overlay_mode_input_manager.tscn" id="3_klhmb"]
 [ext_resource type="Script" uid="uid://dbad1aoty3n0n" path="res://core/systems/input/input_icon_processor.gd" id="4_6rltg"]
+[ext_resource type="Script" uid="uid://cw2j0aw571n3m" path="res://core/systems/input/cursor_hider.gd" id="4_cursh"]
 [ext_resource type="Script" uid="uid://d1el4od5x5et0" path="res://core/systems/launcher/launcher.gd" id="4_o0rva"]
 [ext_resource type="PackedScene" uid="uid://d2jiecrd5sw4s" path="res://core/ui/card_ui/settings/settings_menu.tscn" id="5_4sdt1"]
 [ext_resource type="Script" uid="uid://yhfpudolgixq" path="res://core/systems/gamescope/gamescope.gd" id="5_sgddx"]
@@ -29,6 +30,9 @@ script = ExtResource("2_3ptao")
 
 [node name="InputIconProcessor" type="Node" parent="." unique_id=853481307]
 script = ExtResource("4_6rltg")
+
+[node name="CursorHider" type="Node" parent="."]
+script = ExtResource("4_cursh")
 
 [node name="Gamescope" type="Node" parent="." unique_id=212181471]
 script = ExtResource("5_sgddx")
