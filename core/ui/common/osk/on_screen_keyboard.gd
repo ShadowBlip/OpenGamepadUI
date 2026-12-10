@@ -30,6 +30,10 @@ enum MODE_SHIFT {
 
 @export var layout: KeyboardLayout
 @export var instance: KeyboardInstance = preload("res://core/global/keyboard_instance.tres")
+## Whether the user can close the keyboard (e.g. by pressing B). Set to
+## [code]false[/code] for keyboards which must stay on screen, like the PIN
+## entry lock keypad.
+@export var closable := true
 var _mode_shift: MODE_SHIFT = MODE_SHIFT.OFF
 var _last_input_focus: int
 var logger := Log.get_logger("OSK", Log.LEVEL.INFO)
@@ -250,8 +254,10 @@ func _input(event: InputEvent) -> void:
 	if Input.is_action_pressed("ogui_guide"):
 		return
 	if event.is_action_released("ogui_east"):
-		instance.close()
 		get_viewport().set_input_as_handled()
+		if not closable:
+			return
+		instance.close()
 		return 
 	if event.is_action_released("ogui_north"):
 		var key := KeyboardKeyConfig.new()
@@ -281,8 +287,10 @@ func _input(event: InputEvent) -> void:
 # Handle input when the keyboard is open and focused
 func _gui_input(event: InputEvent) -> void:
 	if event.is_action_released("ogui_east"):
-		instance.close()
 		get_viewport().set_input_as_handled()
+		if not closable:
+			return
+		instance.close()
 
 
 # Handle all kinds of key presses. Key inputs get processed depending on the

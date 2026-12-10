@@ -18,6 +18,7 @@ var first_boot_state := preload("res://assets/state/states/first_boot_menu.tres"
 var home_state := preload("res://assets/state/states/home.tres") as State
 var in_game_state := preload("res://assets/state/states/in_game.tres") as State
 var osk_state := preload("res://assets/state/states/osk.tres") as State
+var pin_lock_state := preload("res://assets/state/states/pin_lock.tres") as State
 var power_state := preload("res://assets/state/states/power_menu.tres") as State
 
 var PID: int = OS.get_process_id()
@@ -285,10 +286,19 @@ func _on_boot_video_player_finished() -> void:
 		# Initialize the state machine with its initial state
 		menu_state_machine.push_state(home_state)
 
+	# Show the PIN lock over the current menu if it is enabled.
+	if PinLock.is_enabled():
+		menu_state_machine.push_state(pin_lock_state)
+
 
 ## Called when any unhandled input reaches the main node
 func _input(event: InputEvent) -> void:
 	if not event.is_action("ogui_power"):
+		return
+
+	# The power/suspend button is disabled while the device is PIN locked.
+	if menu_state_machine.has_state(pin_lock_state):
+		get_viewport().set_input_as_handled()
 		return
 
 	# Handle power events

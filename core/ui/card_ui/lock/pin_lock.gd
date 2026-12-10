@@ -1,0 +1,69 @@
+extends RefCounted
+class_name PinLock
+
+## Helpers to store and verify the device PIN lock code.
+##
+## The PIN is never stored in plain text: a random salt is generated and a
+## salted SHA-256 hash of the code is stored in settings. This is a UI
+## deterrent to keep casual users out, not a cryptographic security boundary.
+
+## The settings section used to store the lock configuration.
+const SECTION := "security.pin_lock"
+
+
+## Returns whether the PIN lock is enabled.
+static func is_enabled() -> bool:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	return settings.get_value(SECTION, "enabled", false)
+
+
+## Returns whether a PIN code has been configured.
+static func has_pin() -> bool:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	var stored := settings.get_value(SECTION, "hash", "") as String
+	return stored != ""
+
+
+## Generates a new random salt to hash a PIN with.
+static func generate_salt() -> String:
+	return Crypto.new().generate_random_bytes(16).hex_encode()
+
+
+## Stores the given PIN code as a salted SHA-256 hash.
+static func set_pin(pin: String, salt: String) -> void:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	settings.set_value(SECTION, "salt", salt)
+	settings.set_value(SECTION, "hash", _hash(salt, pin))
+
+
+## Clears the stored PIN code and disables the lock.
+static func clear_pin() -> void:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	settings.set_value(SECTION, "enabled", false)
+	settings.erase_section_key(SECTION, "salt")
+	settings.erase_section_key(SECTION, "hash")
+
+
+## Enables or disables the lock without changing the stored code.
+static func set_enabled(enabled: bool) -> void:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	settings.set_value(SECTION, "enabled", enabled)
+
+
+## Returns whether the given code matches the stored PIN hash.
+static func verify(pin: String) -> bool:
+	var settings := load("res://core/global/settings_manager.tres") as SettingsManager
+	var salt := settings.get_value(SECTION, "salt", "") as String
+	var stored := settings.get_value(SECTION, "hash", "") as String
+	if salt == "" or stored == "":
+		return false
+	return _hash(salt, pin) == stored
+
+
+## Returns the salted SHA-256 hash of the given PIN as a hex string.
+static func _hash(salt: String, pin: String) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(salt.to_utf8_buffer())
+	ctx.update(pin.to_utf8_buffer())
+	return ctx.finish().hex_encode()

@@ -1,0 +1,133 @@
+[gd_resource type="Resource" script_class="KeyboardLayout" uid="uid://c1numpad7l3y" load_steps=28 format=3]
+
+[ext_resource type="Script" uid="uid://dl3tdd7pmccg3" path="res://core/ui/common/osk/keyboard_key_config.gd" id="1_k8x2p"]
+[ext_resource type="Script" uid="uid://dtgj1cr6s6g3b" path="res://core/ui/common/osk/keyboard_row.gd" id="2_r7m4w"]
+[ext_resource type="Script" uid="uid://dg6tvcbberqgj" path="res://core/ui/common/osk/keyboard_layout.gd" id="3_l5t9j"]
+
+[sub_resource type="InputEventKey" id="InputEventKey_1001a"]
+device = -1
+keycode = 49
+unicode = 49
+
+[sub_resource type="Resource" id="Resource_1a"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_1001a")
+
+[sub_resource type="InputEventKey" id="InputEventKey_1002b"]
+device = -1
+keycode = 50
+unicode = 50
+
+[sub_resource type="Resource" id="Resource_1b"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_1002b")
+
+[sub_resource type="InputEventKey" id="InputEventKey_1003c"]
+device = -1
+keycode = 51
+unicode = 51
+
+[sub_resource type="Resource" id="Resource_1c"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_1003c")
+
+[sub_resource type="Resource" id="Resource_row1"]
+script = ExtResource("2_r7m4w")
+entries = Array[ExtResource("1_k8x2p")]([SubResource("Resource_1a"), SubResource("Resource_1b"), SubResource("Resource_1c")])
+
+[sub_resource type="InputEventKey" id="InputEventKey_2001a"]
+device = -1
+keycode = 52
+unicode = 52
+
+[sub_resource type="Resource" id="Resource_2a"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_2001a")
+
+[sub_resource type="InputEventKey" id="InputEventKey_2002b"]
+device = -1
+keycode = 53
+unicode = 53
+
+[sub_resource type="Resource" id="Resource_2b"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_2002b")
+
+[sub_resource type="InputEventKey" id="InputEventKey_2003c"]
+device = -1
+keycode = 54
+unicode = 54
+
+[sub_resource type="Resource" id="Resource_2c"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_2003c")
+
+[sub_resource type="Resource" id="Resource_row2"]
+script = ExtResource("2_r7m4w")
+entries = Array[ExtResource("1_k8x2p")]([SubResource("Resource_2a"), SubResource("Resource_2b"), SubResource("Resource_2c")])
+
+[sub_resource type="InputEventKey" id="InputEventKey_3001a"]
+device = -1
+keycode = 55
+unicode = 55
+
+[sub_resource type="Resource" id="Resource_3a"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_3001a")
+
+[sub_resource type="InputEventKey" id="InputEventKey_3002b"]
+device = -1
+keycode = 56
+unicode = 56
+
+[sub_resource type="Resource" id="Resource_3b"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_3002b")
+
+[sub_resource type="InputEventKey" id="InputEventKey_3003c"]
+device = -1
+keycode = 57
+unicode = 57
+
+[sub_resource type="Resource" id="Resource_3c"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_3003c")
+
+[sub_resource type="Resource" id="Resource_row3"]
+script = ExtResource("2_r7m4w")
+entries = Array[ExtResource("1_k8x2p")]([SubResource("Resource_3a"), SubResource("Resource_3b"), SubResource("Resource_3c")])
+
+[sub_resource type="InputEventKey" id="InputEventKey_0001a"]
+device = -1
+keycode = 4194308
+
+[sub_resource type="Resource" id="Resource_0a"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_0001a")
+
+[sub_resource type="InputEventKey" id="InputEventKey_0000c"]
+device = -1
+keycode = 48
+unicode = 48
+
+[sub_resource type="Resource" id="Resource_0c"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_0000c")
+stretch_ratio = 2.0
+
+[sub_resource type="InputEventKey" id="InputEventKey_0003d"]
+device = -1
+keycode = 4194309
+
+[sub_resource type="Resource" id="Resource_0d"]
+script = ExtResource("1_k8x2p")
+input = SubResource("InputEventKey_0003d")
+
+[sub_resource type="Resource" id="Resource_row4"]
+script = ExtResource("2_r7m4w")
+entries = Array[ExtResource("1_k8x2p")]([SubResource("Resource_0a"), SubResource("Resource_0c"), SubResource("Resource_0d")])
+
+[resource]
+script = ExtResource("3_l5t9j")
+name = "PIN"
+rows = Array[ExtResource("2_r7m4w")]([SubResource("Resource_row1"), SubResource("Resource_row2"), SubResource("Resource_row3"), SubResource("Resource_row4")])
