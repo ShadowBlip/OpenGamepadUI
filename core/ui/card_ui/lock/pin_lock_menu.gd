@@ -11,6 +11,10 @@ class_name PinLockMenu
 ## Emitted when the correct PIN has been entered and the lock is dismissed.
 signal unlocked
 
+## Topmost drawing layer (relative, inside AlwaysVisibleContent). Beats every
+## other menu: popups like the power menu draw at z_index 20+, dialogs at 60.
+const TOP_Z_INDEX := 100
+
 ## The [State] which causes this menu to be displayed.
 @export var state: State
 
@@ -53,6 +57,11 @@ func _exit_tree() -> void:
 ## Called when the menu becomes visible (the lock state was entered).
 func _on_entered() -> void:
 	logger.info("Lock menu entered")
+	# The VisibilityManager derives the z-index from the position in the menu
+	# state stack, which leaves the lock below popups such as the power menu
+	# (z_index 20+). Nothing may render over the PIN screen, so take the
+	# topmost layer explicitly.
+	z_index = TOP_Z_INDEX
 	_close_ui_osk()
 	pin_field.text = ""
 	error_label.text = ""
@@ -99,7 +108,10 @@ func _on_exited() -> void:
 # dead, input-transparent ghost over the whole UI. Hiding it synchronously
 # matters: the animated close runs its fade/slide tweens, and a suspend that
 # fires right after the lock is pushed (the sleep-hook case) freezes those
-# mid-flight with the keyboard still visible.
+# mid-flight with the keyboard still visible. Other popups (power menu, quick
+# menu) are deliberately left open under the lock: unlocking returns to
+# exactly where the user left off, and they cannot render over it (see
+# TOP_Z_INDEX).
 func _close_ui_osk() -> void:
 	popup_state_machine.remove_state(osk_state)
 	for node in get_tree().get_nodes_in_group("osk"):
