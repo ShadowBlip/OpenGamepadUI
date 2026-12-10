@@ -9,13 +9,18 @@ class_name PipeManager
 ## from another process. This is mostly done to handle custom `ogui://` URIs
 ## which can be used to react in different ways. Supported commands are:[br]
 ##   - [code]ogui://run/<game name>[/code]: launch a library game[br]
+##   - [code]ogui://notify/<message>[/code]: show a notification[br]
+##   - [code]ogui://ui/<menu|quick|osk>[/code]: toggle a UI popup[br]
 ##   - [code]ogui://lock[/code]: show the PIN lock screen[br]
 ##   - [code]ogui://unlock/<pin>[/code]: unlock with the given PIN[br][br]
 ##
-## While the device is PIN locked every command except [code]lock[/code]
-## and [code]unlock[/code] is refused. The PIN passed to [code]unlock[/code]
-## is never logged and wrong attempts start the same escalating lockouts as
-## the on-screen keypad.
+## While the device is PIN locked every command except [code]notify[/code],
+## [code]lock[/code] and [code]unlock[/code] is refused. The PIN passed to
+## [code]unlock[/code] is never logged and wrong attempts start the same
+## escalating lockouts as the on-screen keypad.
+##
+## The pipe is created with owner-only permissions inside the user's private
+## runtime directory, so only the user running OpenGamepadUI can send commands.
 
 const RUN_FOLDER: String = "/run/user/{}/opengamepadui"
 const URI_PREFIX: String = "ogui://"
@@ -27,6 +32,19 @@ var library_manager := load("res://core/global/library_manager.tres") as Library
 var notification_manager := load("res://core/global/notification_manager.tres") as NotificationManager
 var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
 
+## Reference to the on-screen keyboard instance used by the ui/osk command.
+var osk := load("res://core/global/keyboard_instance.tres") as KeyboardInstance
+## The Global State Machine
+var state_machine := load("res://assets/state/state_machines/global_state_machine.tres") as StateMachine
+## State machine controlling the popup menus, shared with the InputManager.
+var popup_state_machine := (
+	preload("res://assets/state/state_machines/popup_state_machine.tres") as StateMachine
+)
+var in_game_menu_state := preload("res://assets/state/states/in_game_menu.tres") as State
+var main_menu_state := preload("res://assets/state/states/main_menu.tres") as State
+var quick_bar_state := preload("res://assets/state/states/quick_bar_menu.tres") as State
+var osk_state := preload("res://assets/state/states/osk.tres") as State
+var popup_state := preload("res://assets/state/states/popup.tres") as State
 ## State machine holding the card UI menus, including the PIN lock screen.
 var menu_state_machine := load("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
 ## The PIN lock screen state; present on [menu_state_machine] while locked.
@@ -51,6 +69,10 @@ func _ready() -> void:
 	pipe = FifoReader.new()
 	if pipe.open(pipe_path) != OK:
 		return
+	# Enforce owner-only access to the pipe. The pipe is created with a 0700
+	# mode inside the private /run/user/<uid> directory, but a pipe left over
+	# from a previous run would keep its old mode, so set it explicitly here.
+	OS.execute("chmod", ["600", pipe_path])
 	pipe.line_written.connect(_on_line_written)
 	add_child(pipe)
 
@@ -124,10 +146,69 @@ func _handle_uri_request(uri: String) -> void:
 			_handle_run_cmd(parts)
 		"notify":
 			_handle_notify_cmd(parts)
+		"ui":
+			_handle_ui_cmd(parts)
 		"lock":
 			_handle_lock_cmd()
 		"unlock":
 			_handle_unlock_cmd(parts)
+
+
+## Toggles a UI popup based on the rest of the URI: ogui://ui/<menu|quick|osk>
+func _handle_ui_cmd(args: Array[String]) -> void:
+	if args.is_empty():
+		logger.debug("No UI action found in URI")
+		return
+	match args[0]:
+		"menu":
+			_toggle_main_menu()
+		"quick":
+			_toggle_quick_bar()
+		"osk":
+			_toggle_osk()
+
+
+## Opens or closes the main menu, mirroring the guide button behavior.
+func _toggle_main_menu() -> void:
+	var state := popup_state_machine.current_state()
+	if state == main_menu_state:
+		popup_state_machine.pop_state()
+		return
+	if state in [quick_bar_state, osk_state]:
+		popup_state_machine.replace_state(main_menu_state)
+		return
+	popup_state_machine.push_state(main_menu_state)
+
+
+## Opens or closes the quick bar, mirroring the quick bar action behavior.
+func _toggle_quick_bar() -> void:
+	var state := popup_state_machine.current_state()
+	if state == quick_bar_state:
+		popup_state_machine.pop_state()
+		return
+	if state in [main_menu_state, in_game_menu_state, osk_state]:
+		popup_state_machine.replace_state(quick_bar_state)
+		return
+	popup_state_machine.push_state(quick_bar_state)
+
+
+## Opens or closes the on-screen keyboard, mirroring the OSK action behavior.
+func _toggle_osk() -> void:
+	var state := popup_state_machine.current_state()
+	if state == osk_state:
+		osk.close()
+		popup_state_machine.pop_state()
+		return
+
+	if state in [main_menu_state, in_game_menu_state, quick_bar_state]:
+		popup_state_machine.replace_state(osk_state)
+	else:
+		popup_state_machine.push_state(osk_state)
+	state_machine.push_state(popup_state)
+
+	var context := KeyboardContext.new()
+	context.type = KeyboardContext.TYPE.X11
+	osk.open(context)
 
 
 ## Shows the rest of the URI as a notification: gui://notify/<message>
