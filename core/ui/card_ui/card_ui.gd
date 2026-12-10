@@ -154,12 +154,22 @@ func _ready() -> void:
 			state_machine.push_state(popup_state)
 		else:
 			state_machine.remove_state(popup_state)
+		# Keep the blur in sync with the popup stack: the on-screen keyboard
+		# needs the game behind it sharp to type into. Only while a menu or
+		# popup still covers the game; back in-game the enter handler turns
+		# the blur off itself.
+		if state_machine.has_state(in_game_state) and state_machine.current_state() != in_game_state:
+			_apply_overlay_blur.call_deferred()
 	popup_state_machine.state_changed.connect(on_popup_state_changed)
 
 	# Show/hide the overlay when we enter/exit the in-game state
 	in_game_state.state_entered.connect(_on_game_state_entered)
 	in_game_state.state_exited.connect(_on_game_state_exited)
 	in_game_state.state_removed.connect(_on_game_state_removed)
+
+	# Keep controller input ownership in sync with the top of the stack while
+	# a game is running: see _on_global_state_changed.
+	state_machine.state_changed.connect(_on_global_state_changed)
 
 	get_viewport().gui_focus_changed.connect(_on_focus_changed)
 	library_manager.reload_library()
@@ -244,11 +254,7 @@ func _on_game_state_exited(to: State) -> void:
 	# If the in-game state still exists in the stack, set the blur state.
 	if state_machine.has_state(in_game_state):
 		panel.visible = false
-		# Only blur if the focused GFX app is set
-		if _xwayland_primary:
-			var should_blur := settings_manager.get_value("display", "enable_overlay_blur", false) as bool
-			if should_blur and _xwayland_primary.get_focused_app_gfx() != gamescope.OVERLAY_GAME_ID:
-				_set_blur(GamescopeXWayland.BLUR_MODE_ALWAYS)
+		_apply_overlay_blur()
 
 	else:
 		_on_game_state_removed()
@@ -275,10 +281,93 @@ func _on_game_state_removed() -> void:
 		menu_state_machine.set_state([home_state])
 
 
+## Re-asserts input ownership whenever the top of the global stack changes while
+## a game is running. Any menu or popup above the in-game state must own the
+## controllers (gamescope input focus plus full intercept), like raising a
+## window; the in-game state on top hands them back to the game. The dedicated
+## enter/exit handlers only fire when the in-game state itself changes, so a
+## popup clearing into a menu (or one menu replacing another) could otherwise
+## leave the game holding input under the visible overlay.
+func _on_global_state_changed(_from: State, to: State) -> void:
+	if not state_machine.has_state(in_game_state):
+		return
+	var take := to != in_game_state
+	_set_overlay_input_focus(take)
+	if take:
+		_apply_overlay_blur()
+		# Menus that rewrite the input device's target devices (gamepad settings)
+		# cause InputPlumber to re-create the emulated gamepad, and gamescope
+		# hands input back to the game when the new pad shows up. Re-assert
+		# ownership after the device churn settles.
+		_schedule_focus_reassert(0.4)
+		_schedule_focus_reassert(1.5)
+
+
+## Schedules one deferred check that the overlay still owns input.
+func _schedule_focus_reassert(delay: float) -> void:
+	var timer := get_tree().create_timer(delay)
+	timer.timeout.connect(_on_reassert_focus_timer)
+
+
+func _on_reassert_focus_timer() -> void:
+	if not state_machine.has_state(in_game_state):
+		return
+	if state_machine.current_state() == in_game_state:
+		return
+	# The on-screen keyboard intentionally leaves input focus alone.
+	if state_machine.current_state() == popup_state:
+		if popup_state_machine.current_state() == osk_state:
+			return
+	_set_overlay_input_focus(true)
+
+
+## Takes or releases all controller input for the overlay. The STEAM_INPUT_FOCUS
+## atom tells gamescope to route device input to our window; the intercept mode
+## tells InputPlumber to send pad events to us instead of the game. The atom is
+## set over the connection our window was discovered on, and the mode is applied
+## both globally and per composite device so one stale handle cannot silently
+## drop the request.
+func _set_overlay_input_focus(take: bool) -> void:
+	var mode := (
+		InputPlumberInstance.INTERCEPT_MODE_ALL if take
+		else InputPlumberInstance.INTERCEPT_MODE_PASS
+	)
+	input_plumber.set_intercept_mode(mode)
+	for device in input_plumber.get_composite_devices():
+		device.intercept_mode = mode
+	logger.info("Overlay input focus requested: " + str(take))
+	if not _xwayland_ogui or overlay_window_id <= 0:
+		logger.warn("Overlay input focus skipped: no xwayland or window id")
+		return
+	if _xwayland_ogui.set_input_focus(overlay_window_id, 1 if take else 0) != OK:
+		logger.warn("Unable to set overlay STEAM_INPUT_FOCUS atom")
+
+
+## Blurs the running game behind the overlay, if the user enabled it. The
+## focused-app check prevents blurring when the overlay itself is the GFX app.
+func _apply_overlay_blur() -> void:
+	# Typing with the on-screen keyboard requires seeing clearly what is
+	# being typed into: keep the game sharp while it is up.
+	if popup_state_machine.current_state() == osk_state:
+		_set_blur(GamescopeXWayland.BLUR_MODE_OFF)
+		return
+	var should_blur := settings_manager.get_value("display", "enable_overlay_blur", true) as bool
+	if not should_blur or not _xwayland_primary:
+		logger.info("Overlay blur skipped: enabled=" + str(should_blur))
+		return
+	var gfx := _xwayland_primary.get_focused_app_gfx()
+	logger.info("Overlay blur check: focused gfx=" + str(gfx) + " overlay=" + str(gamescope.OVERLAY_GAME_ID))
+	if gfx != gamescope.OVERLAY_GAME_ID:
+		_set_blur(GamescopeXWayland.BLUR_MODE_ALWAYS)
+		# Gamescope's default radius is faint; go stronger so menus stay readable
+		_xwayland_primary.blur_radius = 25
+
+
 # Sets the blur mode in gamescope
 func _set_blur(mode: int) -> void:
 	if not _xwayland_primary:
 		return
+	logger.info("Setting gamescope blur mode to: " + str(mode))
 	# Sometimes setting this may fail when Steam closes. Retry several times.
 	for try in range(10):
 		if _xwayland_primary:
