@@ -167,7 +167,7 @@ func _init() -> void:
 			return
 
 		if _xwayland_ogui:
-			logger.debug("Disabling STEAM_OVERLAY atom")
+			logger.debug("Keeping STEAM_OVERLAY atom enabled")
 			_xwayland_ogui.set_overlay(_ogui_window_id, 1)
 
 	in_game_state.state_entered.connect(on_game_state_entered)
