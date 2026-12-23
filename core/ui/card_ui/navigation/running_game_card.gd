@@ -41,7 +41,7 @@ var gamepad_state := load("res://assets/state/states/gamepad_settings.tres") as 
 @onready var focus_group := $%FocusGroup as FocusGroup
 @onready var gamepad_button := $%GamepadButton
 
-var _xwayland: GamescopeXWayland
+var _xwayland: GamescopeDBusXWayland
 var tween: Tween
 var running_app: RunningApp
 var window_buttons := {}
