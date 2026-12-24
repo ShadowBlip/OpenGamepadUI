@@ -13,12 +13,39 @@ class_name OverlayInputManager
 
 var menu_state_machine := preload("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
 var base_state = preload("res://assets/state/states/in_game.tres") as State
+var steam_menu_watcher := load("res://core/systems/network/steam_menu_watcher.tres") as SteamMenuWatcher
+# Steam popups and our own popups must never be visible at the same time. A
+# press that would break that goes into one queue slot and runs from
+# _recheck() as soon as _blocked() says the screen is clear again.
+var _queued_action := ""            # "quick_bar", or a Steam chord capability
+var _chord_sent_for := ""           # popup we already sent a close chord for
+
+# A chord we forwarded opens a Steam popup before its first geometry event
+# exists. This covers that gap so a quick bar press cannot land on a popup
+# that is about to open.
+# shortcut: if Steam ever ignores a forwarded chord outright, the quick bar
+# stays queued until some later popup state change; upgrade if observed.
+var _steam_open_pending := false
+var _xwayland_primary: GamescopeDBusXWayland
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	input_plumber.composite_device_added.connect(_watch_dbus_device)
 	input_plumber.started.connect(_init_inputplumber)
 	_init_inputplumber()
+	steam_menu_watcher.state_changed.connect(_on_steam_evidence)
+	steam_menu_watcher.cleared.connect(_on_steam_evidence)
+	steam_menu_watcher.popup_present.connect(_on_steam_evidence)
+	steam_menu_watcher.state_changed.connect(_recheck)
+	steam_menu_watcher.cleared.connect(_recheck)
+	steam_menu_watcher.popup_present.connect(_recheck)
+	popup_state_machine.emptied.connect(_recheck)
+
+
+func _process(delta: float) -> void:
+	steam_menu_watcher.process(delta)
+	if _xwayland_primary == null:
+		_primary_xwayland()
 
 
 func _init_inputplumber() -> void:
@@ -101,7 +128,8 @@ func _input(event: InputEvent) -> void:
 		return
 
 	# Passthrough underlay supported capability events
-	if _send_capability(event):
+	if event.is_action("ogui_qam_ov") or event.is_action("ogui_osk_ov") or event.is_action("ogui_sc_ov"):
+		_send_capability(event)
 		get_viewport().set_input_as_handled()
 		return
 
@@ -260,6 +288,7 @@ func _find_focus() -> Node:
 ## (e.g. guide + A to open the Quick Bar), or if it's just a normal guide button press.
 func _guide_input(event: InputEvent) -> void:
 	var dbus_path := event.get_meta("dbus_path", "") as String
+
 	# Only act on release events
 	if event.is_pressed():
 		logger.debug("Guide pressed. Waiting for additional events.")
@@ -279,7 +308,12 @@ func _guide_input(event: InputEvent) -> void:
 	# Emit the main menu action if this was not a guide action
 	logger.debug("Guide released. Additional events did not use guide action. Sending Guide.")
 	_close_focused_window()
-	logger.debug("Return event chord to InputPlumber: Gamepad:Button:Guide")
+	if _blocked() and not _closes_open_popup("Gamepad:Button:Guide"):
+		_queued_action = "Gamepad:Button:Guide"
+		_recheck()
+		return
+
+	_steam_open_pending = true
 	_send_chord(["Gamepad:Button:Guide"])
 
 
@@ -292,38 +326,154 @@ func _quick_bar_input(event: InputEvent) -> void:
 	var state := popup_state_machine.current_state()
 	if state == quick_bar_state:
 		popup_state_machine.pop_state()
-	elif state in [main_menu_state, in_game_menu_state]:
+		return
+
+	if _blocked():
+		_queued_action = "quick_bar"
+		# A classified Steam popup gets closed with its own button right away;
+		# the quick bar opens later, when that popup has left the screen.
+		_recheck()
+		return
+
+	_push_quick_bar(state)
+
+
+## True while something is on screen or on its way, so opening or forwarding
+## anything would risk both popups showing at once. Steam popups are observed
+## states on the same stack, so a non-empty stack covers both sides.
+func _blocked() -> bool:
+	if popup_state_machine.current_state() != null:
+		return true
+
+	# A chord or button opens a Steam popup that is not observable yet.
+	if _steam_open_pending:
+		return true
+
+	# A Steam window is on screen before its type is classified and pushed.
+	if steam_menu_watcher != null and steam_menu_watcher.popup_on_screen:
+		return true
+
+	var xwayland := _primary_xwayland()
+	if xwayland != null and xwayland.focused_window == get_parent().overlay_window_id:
+		return true
+
+	return false
+
+
+## True when forwarding this chord closes the Steam popup that's currently
+## open. That close must never queue behind the very popup it closes.
+func _closes_open_popup(capability: String) -> bool:
+	if steam_menu_watcher == null:
+		return false
+
+	var showing := steam_menu_watcher.current_state
+	if capability == "Gamepad:Button:Guide":
+		return showing == SteamMenuWatcher.MAIN_MENU
+
+	if capability == "Gamepad:Button:QuickAccess":
+		return showing == SteamMenuWatcher.QUICK_ACCESS
+
+	return false
+
+
+## A Steam popup we opened is now observable, so the in-flight marker is no
+## longer needed; presence and the stack cover it from here on.
+func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
+	_steam_open_pending = false
+
+
+## Runs the queued action as soon as both popups can coexist.
+func _recheck(_a: Variant = null, _b: Variant = null) -> void:
+	if _queued_action.is_empty():
+		return
+
+	var popup := "" if steam_menu_watcher == null else steam_menu_watcher.current_state
+	if popup == SteamMenuWatcher.NONE:
+		_chord_sent_for = ""
+
+	if _queued_action == "quick_bar":
+		if popup != SteamMenuWatcher.NONE and popup != _chord_sent_for:
+			_chord_sent_for = popup
+			input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_PASS)
+			if popup == SteamMenuWatcher.MAIN_MENU:
+				_send_chord(["Gamepad:Button:Guide"])
+			else:
+				_send_chord(["Gamepad:Button:QuickAccess"])
+			return
+
+		# The quick bar can already be in the stack below a Steam popup that
+		# opened on its own; there is nothing left to open in that case.
+		if popup_state_machine.has_state(quick_bar_state):
+			_queued_action = ""
+			return
+
+		if _blocked():
+			return
+
+		_queued_action = ""
+		_push_quick_bar(popup_state_machine.current_state())
+		return
+
+	if _blocked():
+		return
+
+	var capability := _queued_action
+	_queued_action = ""
+	_steam_open_pending = true
+	_send_chord(PackedStringArray([capability]))
+
+
+func _push_quick_bar(state: State) -> void:
+	if state in [main_menu_state, in_game_menu_state]:
 		popup_state_machine.replace_state(quick_bar_state)
 	else:
 		popup_state_machine.push_state(quick_bar_state)
 
 
+func _primary_xwayland() -> GamescopeDBusXWayland:
+	if _xwayland_primary == null:
+		var gamescope := load("res://core/systems/gamescope/gamescope.tres") as GamescopeInstance
+		_xwayland_primary = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
+		if _xwayland_primary == null:
+			return null
+
+		if not _xwayland_primary.focused_window_updated.is_connected(_recheck):
+			_xwayland_primary.focused_window_updated.connect(_recheck)
+
+	return _xwayland_primary
+
+
 ## Send a capability back to InputPlumber events. Returns true if the capability is supported.
-func _send_capability(event: InputEvent) -> bool:
+func _send_capability(event: InputEvent) -> void:
 	var capability: String
 
 	# Ignore up events, chords will unpress themselves
 	if not event.is_pressed():
-		return false
+		return
 
 	if event.is_action("ogui_qam_ov"):
 		logger.debug("Trigger Steam QAM")
 		capability = "Gamepad:Button:QuickAccess"
-		_close_focused_window()
 	elif event.is_action("ogui_osk_ov"):
 		logger.debug("Trigger Steam OSK")
 		capability = "Gamepad:Button:Keyboard"
-		_close_focused_window()
 	elif event.is_action("ogui_sc_ov"):
 		logger.debug("Trigger Steam Screenshot")
-		capability = "Gamepad:Button:Screenshot"
+		_send_chord(["Gamepad:Button:Screenshot"])
+		return
 
 	# Ignore empty events
 	if capability.is_empty():
-		return false
+		return
 
+	_close_focused_window()
+	if _blocked() and not _closes_open_popup(capability):
+		_queued_action = capability
+		_recheck()
+		return
+
+	_steam_open_pending = true
 	_send_chord([capability])
-	return true
 
 
 ## Send an event chord back to InputPlumber, bypassing translation.

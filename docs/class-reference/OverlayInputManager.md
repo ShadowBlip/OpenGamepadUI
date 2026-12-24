@@ -13,6 +13,7 @@ To include this functionality, add this as a node to the root node in the scene 
 | ---- | ---- | ------- |
 | [StateMachine](../StateMachine) | [menu_state_machine](./#menu_state_machine) | <Object> |
 | [Variant](https://docs.godotengine.org/en/stable/classes/class_variant.html) | [base_state](./#base_state) | <Object> |
+| [SteamMenuWatcher](../SteamMenuWatcher) | [steam_menu_watcher](./#steam_menu_watcher) | <unknown> |
 
 ## Methods
 
@@ -40,6 +41,15 @@ To include this functionality, add this as a node to the root node in the scene 
 
 
 [Variant](https://docs.godotengine.org/en/stable/classes/class_variant.html) base_state
+
+
+!!! note
+    There is currently no description for this property. Please help us by contributing one!
+
+### `steam_menu_watcher`
+
+
+[SteamMenuWatcher](../SteamMenuWatcher) steam_menu_watcher
 
 
 !!! note
