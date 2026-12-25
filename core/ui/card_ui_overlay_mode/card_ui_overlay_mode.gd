@@ -170,10 +170,12 @@ func _setup_overlay_mode(args: PackedStringArray) -> void:
 
 		# Only our own popups justify the global take-over. Reacting to a Steam
 		# observed state would steal focus the moment its menu opens, which is
-		# how MM came to hide immediately upon opening.
+		# how MM came to hide immediately upon opening. Our menus live on the
+		# popup, global, and menu stacks.
 		var ours_open := false
 		for state in managed_states:
-			if popup_state_machine.has_state(state) or state_machine.has_state(state):
+			if popup_state_machine.has_state(state) or state_machine.has_state(state) \
+					or menu_state_machine.has_state(state):
 				ours_open = true
 				break
 		if ours_open:
@@ -369,11 +371,13 @@ func _ensure_xwaylands() -> void:
 
 
 ## Returns true while one of the overlay states (quick bar, settings, gamepad)
-## should hold input focus. These live on the popup state machine; the global
-## stack only carries the parent popup state.
+## should hold input focus. Our menus open on three machines: the quick bar
+## on the popup stack, settings on the global one, gamepad and library
+## settings on the menu stack.
 func _managed_state_open() -> bool:
 	for state in managed_states:
-		if popup_state_machine.has_state(state) or state_machine.has_state(state):
+		if popup_state_machine.has_state(state) or state_machine.has_state(state) \
+				or menu_state_machine.has_state(state):
 			logger.info("Managed state open: {0} (popup_stack={1} global_stack={2})".format(
 				[state, popup_state_machine.current_state(), state_machine.current_state()]))
 			return true
