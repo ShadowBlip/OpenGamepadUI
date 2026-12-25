@@ -18,6 +18,12 @@ var steam_menu_watcher := load("res://core/systems/network/steam_menu_watcher.tr
 # press that would break that goes into one queue slot and runs from
 # _recheck() as soon as _blocked() says the screen is clear again.
 var _queued_action := ""            # "quick_bar", or a Steam chord capability
+var _queued_since_ms := 0           # when the queue armed, 0 when empty
+
+# Give the close-one-popup dance this long before opening anyway. A real
+# popup closes in a few hundred ms; past a second the block is stale and
+# starving the quick bar is worse than briefly overlapping it.
+const QUEUE_TIMEOUT_MS := 1000
 var _chord_sent_for := ""           # popup we already sent a close chord for
 
 # A chord we forwarded opens a Steam popup before its first geometry event
@@ -53,6 +59,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	steam_menu_watcher.process(delta)
+	_check_queue_timeout()
 	_heal_intercept_mode()
 	if _xwayland_primary == null:
 		_primary_xwayland()
@@ -321,6 +328,7 @@ func _guide_input(event: InputEvent) -> void:
 	if _blocked() and not _closes_open_popup("Gamepad:Button:Guide"):
 		logger.info("Arming queue: Guide chord queued behind current state")
 		_queued_action = "Gamepad:Button:Guide"
+		_queued_since_ms = Time.get_ticks_msec()
 		_recheck()
 		return
 
@@ -330,6 +338,33 @@ func _guide_input(event: InputEvent) -> void:
 
 
 ## Handle quick bar menu events to open the quick bar menu
+## A queued action that cannot drain within QUEUE_TIMEOUT_MS runs anyway.
+## Without this a stale block (wedged Steam, missed cleared) starves the
+## quick bar forever. The log names every blocker var so the trace shows why.
+func _check_queue_timeout() -> void:
+	if _queued_action.is_empty():
+		return
+
+	var waited := Time.get_ticks_msec() - _queued_since_ms
+	if waited < QUEUE_TIMEOUT_MS:
+		return
+
+	logger.info("Queue timed out after {0} ms; running queued action anyway. blockers: stack={1} in_flight={2} steam_state={3} popup_on_screen={4} pending_classify={5}".format(
+		[waited, popup_state_machine.current_state(), _steam_open_pending,
+			steam_menu_watcher.current_state if steam_menu_watcher != null else "none",
+			steam_menu_watcher.popup_on_screen if steam_menu_watcher != null else false,
+			steam_menu_watcher.blocks_open() if steam_menu_watcher != null else false]))
+
+	var action := _queued_action
+	_queued_action = ""
+	_queued_since_ms = 0
+	if action == "quick_bar":
+		_push_quick_bar(popup_state_machine.current_state())
+	else:
+		_steam_open_pending = true
+		_send_chord(PackedStringArray([action]))
+
+
 ## Keep intercept mode equal to what the stack actually shows. Without this a
 ## stale ALL with nothing on screen swallows the pad until a replug resets the
 ## device, which is exactly what a stalled wedge state machine produces.
@@ -366,6 +401,7 @@ func _quick_bar_input(event: InputEvent) -> void:
 	if _blocked():
 		logger.info("Arming queue: quick bar queued behind current state")
 		_queued_action = "quick_bar"
+		_queued_since_ms = Time.get_ticks_msec()
 		# A classified Steam popup gets closed with its own button right away;
 		# the quick bar opens later, when that popup has left the screen.
 		_recheck()
@@ -559,6 +595,7 @@ func _send_capability(event: InputEvent) -> void:
 	if _blocked() and not _closes_open_popup(capability):
 		logger.info("Arming queue: capability {0} queued behind current state".format([capability]))
 		_queued_action = capability
+		_queued_since_ms = Time.get_ticks_msec()
 		_recheck()
 		return
 
