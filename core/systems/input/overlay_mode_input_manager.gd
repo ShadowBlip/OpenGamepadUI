@@ -383,10 +383,16 @@ func _blocked() -> bool:
 		logger.info("Blocked: popup stack holds {0}".format([popup_state_machine.current_state()]))
 		return true
 
-	# A chord or button opens a Steam popup that is not observable yet.
+	# A chord or button opens a Steam popup that is not observable yet. The
+	# marker only blocks while the watcher actually sees something; a forwarded
+	# chord into a wedged Steam would otherwise lock the quick bar forever.
 	if _steam_open_pending:
-		logger.info("Blocked: Steam popup open is in flight")
-		return true
+		if steam_menu_watcher != null and not steam_menu_watcher.blocks_open():
+			logger.info("Retiring stale in-flight marker: watcher shows nothing on screen")
+			_steam_open_pending = false
+		else:
+			logger.info("Blocked: Steam popup open is in flight")
+			return true
 
 	# A Steam window is on screen before its type is classified and pushed, or
 	# a classified popup is up. A background view that DevTools dismissed does
