@@ -484,9 +484,13 @@ func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
 	if not _ours_open():
 		return
 
-	logger.info("Steam popup {0} appeared over our open popup; closing it with its own button".format(
-		[steam_menu_watcher.current_state]))
-	if steam_menu_watcher.current_state == SteamMenuWatcher.MAIN_MENU:
+	var state := steam_menu_watcher.current_state
+	if state == _chord_sent_for:
+		return
+
+	logger.info("Steam popup {0} appeared over our open popup; closing it with its own button".format([state]))
+	_chord_sent_for = state
+	if state == SteamMenuWatcher.MAIN_MENU:
 		_send_chord(["Gamepad:Button:Guide"])
 	else:
 		_send_chord(["Gamepad:Button:QuickAccess"])
@@ -507,8 +511,12 @@ func _recheck(_a: Variant = null, _b: Variant = null) -> void:
 
 	var popup := "" if steam_menu_watcher == null else steam_menu_watcher.current_state
 	logger.info("Recheck: queued={0} steam_state={1} close_chord_sent_for={2}".format([_queued_action, popup, _chord_sent_for]))
-	if popup == SteamMenuWatcher.NONE and not _chord_sent_for.is_empty():
-		logger.info("Retiring close-chord marker: steam_state is none")
+	# Retire the marker only when geometry agrees the popup is gone. A wedged
+	# in-game webhelper flaps classification none-to-open at a second; retiring
+	# on the flap re-arms the toggle and flickers QAM or MM open and closed.
+	if popup == SteamMenuWatcher.NONE and not _chord_sent_for.is_empty() \
+			and (steam_menu_watcher == null or not steam_menu_watcher.popup_on_screen):
+		logger.info("Retiring close-chord marker: steam_state none and nothing on screen")
 		_chord_sent_for = ""
 
 	if _queued_action == "quick_bar":
