@@ -344,12 +344,10 @@ func _set_observed(state: String) -> void:
 	current_state = state
 	logger.info("Steam menu state changed to: " + state)
 
-	# Replace, not push: the stack holds exactly one popup at a time, so our
-	# bar can never sit hidden under a Steam popup and reappear when it clears.
 	if state == QUICK_ACCESS:
-		_popup_state_machine.replace_state(_steam_quick_access_state)
+		_popup_state_machine.push_state(_steam_quick_access_state)
 	elif state == MAIN_MENU:
-		_popup_state_machine.replace_state(_steam_main_menu_state)
+		_popup_state_machine.push_state(_steam_main_menu_state)
 	else:
 		_popup_state_machine.remove_state(_steam_quick_access_state)
 		_popup_state_machine.remove_state(_steam_main_menu_state)

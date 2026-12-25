@@ -167,7 +167,16 @@ func _setup_overlay_mode(args: PackedStringArray) -> void:
 	# Whenever an popup state is pushed, update the global state
 	var on_popup_state_changed := func(_from: State, to: State):
 		logger.info("Popup stack changed: {0} -> {1}".format([_from, to]))
-		if to:
+
+		# Only our own popups justify the global take-over. Reacting to a Steam
+		# observed state would steal focus the moment its menu opens, which is
+		# how MM came to hide immediately upon opening.
+		var ours_open := false
+		for state in managed_states:
+			if popup_state_machine.has_state(state):
+				ours_open = true
+				break
+		if ours_open:
 			state_machine.push_state(popup_state)
 		else:
 			state_machine.remove_state(popup_state)
