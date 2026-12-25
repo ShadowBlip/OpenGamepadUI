@@ -28,6 +28,15 @@ var _chord_sent_for := ""           # popup we already sent a close chord for
 var _steam_open_pending := false
 var _xwayland_primary: GamescopeDBusXWayland
 
+# Our own popups need the pad hostage; Steam's observed popups need it free.
+# A wedge can freeze the signals that set intercept mode, so the desired mode
+# is re-derived from the stack every frame and healed when it drifts.
+var _our_popup_states: Array[State] = [
+	preload("res://assets/state/states/quick_bar_menu.tres") as State,
+	preload("res://assets/state/states/settings.tres") as State,
+	preload("res://assets/state/states/gamepad_settings.tres") as State,
+]
+
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	input_plumber.composite_device_added.connect(_watch_dbus_device)
@@ -44,6 +53,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	steam_menu_watcher.process(delta)
+	_heal_intercept_mode()
 	if _xwayland_primary == null:
 		_primary_xwayland()
 
@@ -320,6 +330,26 @@ func _guide_input(event: InputEvent) -> void:
 
 
 ## Handle quick bar menu events to open the quick bar menu
+## Keep intercept mode equal to what the stack actually shows. Without this a
+## stale ALL with nothing on screen swallows the pad until a replug resets the
+## device, which is exactly what a stalled wedge state machine produces.
+func _heal_intercept_mode() -> void:
+	var want_all := false
+	for state in _our_popup_states:
+		if popup_state_machine.has_state(state):
+			want_all = true
+			break
+
+	var current := input_plumber.intercept_mode
+	var want := InputPlumberInstance.INTERCEPT_MODE_ALL if want_all else InputPlumberInstance.INTERCEPT_MODE_PASS
+	if current == want:
+		return
+
+	logger.info("Healing intercept mode: current {0} -> want {1}, stack {2}".format(
+		[current, want, popup_state_machine.current_state()]))
+	input_plumber.set_intercept_mode(want)
+
+
 func _quick_bar_input(event: InputEvent) -> void:
 	# Only act on press events
 	if not event.is_pressed():
