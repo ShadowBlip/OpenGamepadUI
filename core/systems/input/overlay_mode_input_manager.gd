@@ -36,11 +36,13 @@ var _xwayland_primary: GamescopeDBusXWayland
 
 # Our own popups need the pad hostage; Steam's observed popups need it free.
 # A wedge can freeze the signals that set intercept mode, so the desired mode
-# is re-derived from the stack every frame and healed when it drifts.
+# is re-derived from the stack every frame and healed when it drifts. The
+# quick bar rides the popup machine, settings menus the global one.
 var _our_popup_states: Array[State] = [
 	preload("res://assets/state/states/quick_bar_menu.tres") as State,
 	preload("res://assets/state/states/settings.tres") as State,
 	preload("res://assets/state/states/gamepad_settings.tres") as State,
+	preload("res://assets/state/states/main_menu.tres") as State,
 ]
 
 # Called when the node enters the scene tree for the first time.
@@ -371,7 +373,7 @@ func _check_queue_timeout() -> void:
 func _heal_intercept_mode() -> void:
 	var want_all := false
 	for state in _our_popup_states:
-		if popup_state_machine.has_state(state):
+		if popup_state_machine.has_state(state) or state_machine.has_state(state):
 			want_all = true
 			break
 
@@ -501,7 +503,7 @@ func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
 ## top of our bar, which only happens when it appeared over an open quick bar.
 func _ours_open() -> bool:
 	for state in _our_popup_states:
-		if popup_state_machine.has_state(state):
+		if popup_state_machine.has_state(state) or state_machine.has_state(state):
 			return true
 	return false
 

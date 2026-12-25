@@ -173,7 +173,7 @@ func _setup_overlay_mode(args: PackedStringArray) -> void:
 		# how MM came to hide immediately upon opening.
 		var ours_open := false
 		for state in managed_states:
-			if popup_state_machine.has_state(state):
+			if popup_state_machine.has_state(state) or state_machine.has_state(state):
 				ours_open = true
 				break
 		if ours_open:
