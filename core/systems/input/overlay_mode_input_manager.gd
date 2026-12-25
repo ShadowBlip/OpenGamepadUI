@@ -309,11 +309,13 @@ func _guide_input(event: InputEvent) -> void:
 	logger.debug("Guide released. Additional events did not use guide action. Sending Guide.")
 	_close_focused_window()
 	if _blocked() and not _closes_open_popup("Gamepad:Button:Guide"):
+		logger.info("Arming queue: Guide chord queued behind current state")
 		_queued_action = "Gamepad:Button:Guide"
 		_recheck()
 		return
 
 	_steam_open_pending = true
+	logger.info("Armed in-flight marker: sending Guide chord now")
 	_send_chord(["Gamepad:Button:Guide"])
 
 
@@ -324,17 +326,21 @@ func _quick_bar_input(event: InputEvent) -> void:
 		return
 
 	var state := popup_state_machine.current_state()
+	var steam_state := "none" if steam_menu_watcher == null else steam_menu_watcher.current_state
+	logger.info("Quick bar press: stack={0}, steam_state={1}".format([state, steam_state]))
 	if state == quick_bar_state:
 		popup_state_machine.pop_state()
 		return
 
 	if _blocked():
+		logger.info("Arming queue: quick bar queued behind current state")
 		_queued_action = "quick_bar"
 		# A classified Steam popup gets closed with its own button right away;
 		# the quick bar opens later, when that popup has left the screen.
 		_recheck()
 		return
 
+	logger.info("Not blocked; opening quick bar now")
 	_push_quick_bar(state)
 
 
@@ -343,20 +349,28 @@ func _quick_bar_input(event: InputEvent) -> void:
 ## states on the same stack, so a non-empty stack covers both sides.
 func _blocked() -> bool:
 	if popup_state_machine.current_state() != null:
+		logger.info("Blocked: popup stack holds {0}".format([popup_state_machine.current_state()]))
 		return true
 
 	# A chord or button opens a Steam popup that is not observable yet.
 	if _steam_open_pending:
+		logger.info("Blocked: Steam popup open is in flight")
 		return true
 
 	# A Steam window is on screen before its type is classified and pushed.
 	if steam_menu_watcher != null and steam_menu_watcher.popup_on_screen:
+		logger.info("Blocked: unclassified Steam popup on screen")
 		return true
 
 	var xwayland := _primary_xwayland()
 	if xwayland != null and xwayland.focused_window == get_parent().overlay_window_id:
+		logger.info("Blocked: focus still held by our overlay window")
 		return true
 
+	logger.info("Not blocked: stack={0} in_flight={1} popup_on_screen={2} focused_window={3} overlay_window={4}".format(
+		[popup_state_machine.current_state(), _steam_open_pending,
+			steam_menu_watcher != null and steam_menu_watcher.popup_on_screen,
+			xwayland.focused_window if xwayland != null else 0, get_parent().overlay_window_id]))
 	return false
 
 
@@ -367,11 +381,14 @@ func _closes_open_popup(capability: String) -> bool:
 		return false
 
 	var showing := steam_menu_watcher.current_state
-	if capability == "Gamepad:Button:Guide":
-		return showing == SteamMenuWatcher.MAIN_MENU
+	logger.info("Judgment closes_open_popup: capability={0} steam_state={1}".format([capability, showing]))
+	if capability == "Gamepad:Button:Guide" and showing == SteamMenuWatcher.MAIN_MENU:
+		logger.info("Forwarding {0} closes the open popup directly".format([capability]))
+		return true
 
-	if capability == "Gamepad:Button:QuickAccess":
-		return showing == SteamMenuWatcher.QUICK_ACCESS
+	if capability == "Gamepad:Button:QuickAccess" and showing == SteamMenuWatcher.QUICK_ACCESS:
+		logger.info("Forwarding {0} closes the open popup directly".format([capability]))
+		return true
 
 	return false
 
@@ -379,6 +396,8 @@ func _closes_open_popup(capability: String) -> bool:
 ## A Steam popup we opened is now observable, so the in-flight marker is no
 ## longer needed; presence and the stack cover it from here on.
 func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
+	if _steam_open_pending:
+		logger.info("Steam popup became observable; clearing in-flight marker")
 	_steam_open_pending = false
 
 
@@ -388,11 +407,14 @@ func _recheck(_a: Variant = null, _b: Variant = null) -> void:
 		return
 
 	var popup := "" if steam_menu_watcher == null else steam_menu_watcher.current_state
-	if popup == SteamMenuWatcher.NONE:
+	logger.info("Recheck: queued={0} steam_state={1} close_chord_sent_for={2}".format([_queued_action, popup, _chord_sent_for]))
+	if popup == SteamMenuWatcher.NONE and not _chord_sent_for.is_empty():
+		logger.info("Retiring close-chord marker: steam_state is none")
 		_chord_sent_for = ""
 
 	if _queued_action == "quick_bar":
 		if popup != SteamMenuWatcher.NONE and popup != _chord_sent_for:
+			logger.info("Closing Steam popup {0} with its own button; quick bar stays queued".format([popup]))
 			_chord_sent_for = popup
 			input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_PASS)
 			if popup == SteamMenuWatcher.MAIN_MENU:
@@ -404,12 +426,14 @@ func _recheck(_a: Variant = null, _b: Variant = null) -> void:
 		# The quick bar can already be in the stack below a Steam popup that
 		# opened on its own; there is nothing left to open in that case.
 		if popup_state_machine.has_state(quick_bar_state):
+			logger.info("Quick bar already in the stack below a Steam popup; dropping the queue")
 			_queued_action = ""
 			return
 
 		if _blocked():
 			return
 
+		logger.info("Steam clear; opening the queued quick bar")
 		_queued_action = ""
 		_push_quick_bar(popup_state_machine.current_state())
 		return
@@ -420,6 +444,7 @@ func _recheck(_a: Variant = null, _b: Variant = null) -> void:
 	var capability := _queued_action
 	_queued_action = ""
 	_steam_open_pending = true
+	logger.info("Forwarding queued capability {0}; Steam popup open is in flight".format([capability]))
 	_send_chord(PackedStringArray([capability]))
 
 
@@ -468,17 +493,19 @@ func _send_capability(event: InputEvent) -> void:
 
 	_close_focused_window()
 	if _blocked() and not _closes_open_popup(capability):
+		logger.info("Arming queue: capability {0} queued behind current state".format([capability]))
 		_queued_action = capability
 		_recheck()
 		return
 
 	_steam_open_pending = true
+	logger.info("Armed in-flight marker: sending capability {0} now".format([capability]))
 	_send_chord([capability])
 
 
 ## Send an event chord back to InputPlumber, bypassing translation.
 func _send_chord(capabilities: PackedStringArray) -> void:
-	logger.debug("Return events to InputPlumber: " + str(capabilities))
+	logger.info("Firing chord to InputPlumber with intercept PASS: " + str(capabilities))
 	for device in input_plumber.get_composite_devices():
 		device.intercept_mode = InputPlumberInstance.INTERCEPT_MODE_PASS
 		device.send_button_chord(capabilities)

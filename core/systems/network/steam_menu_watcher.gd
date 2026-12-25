@@ -46,6 +46,7 @@ func process(_delta: float) -> void:
 	# A reconnect can beat the daemon republishing its display. Keeping the old
 	# state blocks the quick bar, which is the safe direction, so retry there.
 	if _needs_rescan and _rescan():
+		logger.info("Rescan succeeded; retiring rescan flag")
 		_needs_rescan = false
 
 
@@ -60,21 +61,25 @@ func _connect_xwayland() -> void:
 		_xwayland.window_property_updated.connect(_on_window_property_updated)
 		_xwayland.window_child_created.connect(_on_window_child_created)
 		_xwayland.reconnected.connect(_on_reconnected)
+		logger.info("Armed watcher signals: window_created, window_property_updated, window_child_created, reconnected")
 
 	if not _rescan():
 		_needs_rescan = true
+		logger.info("Daemon has no windows yet; arming rescan flag")
 
 
 ## A restarted daemon holds no window subscriptions, so watch again from
 ## scratch. State is only reset once a scan actually sees the display, so a
 ## reconnect racing the daemon's republish keeps the old (blocking) state.
 func _on_reconnected() -> void:
+	logger.info("gamescope-dbus reconnected; rescanning popup watches")
 	_watched_windows.clear()
 	_popup_windows.clear()
 	_steam_windows.clear()
 
 	if not _rescan():
 		_needs_rescan = true
+		logger.info("Daemon has no windows yet; arming rescan flag")
 		return
 
 	_set_observed(NONE)
@@ -114,9 +119,11 @@ func _rescan() -> bool:
 	var on_screen := false
 	for window in _popup_windows:
 		if _is_on_screen(window):
+			logger.info("Rescan found popup on screen: window {0} size {1}".format([window, _xwayland.get_window_size(window)]))
 			on_screen = true
 			break
 
+	logger.info("Rescan: steam windows {0}, popup windows {1}, on_screen {2}".format([_steam_windows, _popup_windows, on_screen]))
 	if on_screen and not popup_on_screen:
 		popup_present.emit()
 
@@ -135,9 +142,11 @@ func _watch_window(window_id: int) -> void:
 		return
 
 	_watched_windows.append(window_id)
+	logger.info("Armed window watch: {0}".format([window_id]))
 
 
 func _on_window_created(window_id: int) -> void:
+	logger.info("Window created: {0}".format([window_id]))
 	_watch_window(window_id)
 
 	# A Steam UI window that appeared after bind (Steam restarted under us)
@@ -149,7 +158,8 @@ func _on_window_created(window_id: int) -> void:
 ## Steam popup windows are created as children of the Steam UI window. Watch
 ## them so their geometry changes drive presence and state. The window can
 ## grow before our watch lands, so its geometry is checked immediately too.
-func _on_window_child_created(_parent: int, child: int) -> void:
+func _on_window_child_created(parent: int, child: int) -> void:
+	logger.info("Steam child window created: {0} under {1}, on_screen {2}".format([child, parent, _is_on_screen(child)]))
 	_watch_window(child)
 	if child not in _popup_windows:
 		_popup_windows.append(child)
@@ -157,6 +167,7 @@ func _on_window_child_created(_parent: int, child: int) -> void:
 	if _is_on_screen(child):
 		if not popup_on_screen:
 			popup_on_screen = true
+			logger.info("Firing popup_present (child window {0})".format([child]))
 			popup_present.emit()
 		poll_now.call_deferred()
 
@@ -165,8 +176,14 @@ func _on_window_property_updated(window_id: int, property: String) -> void:
 	if property != "Geometry":
 		return
 
-	if window_id in _popup_windows and _is_on_screen(window_id) and not popup_on_screen:
+	var is_popup := window_id in _popup_windows
+	var on_screen := is_popup and _is_on_screen(window_id)
+	logger.info("Geometry changed: window {0} size {1}, popup {2}, on_screen {3}".format(
+		[window_id, _xwayland.get_window_size(window_id), is_popup, on_screen]))
+
+	if on_screen and not popup_on_screen:
 		popup_on_screen = true
+		logger.info("Firing popup_present (geometry, window {0})".format([window_id]))
 		popup_present.emit()
 
 	_settle_window(window_id)
@@ -179,10 +196,12 @@ func _on_window_property_updated(window_id: int, property: String) -> void:
 func _settle_window(_window_id: int) -> void:
 	await poll_now()
 	if current_state != NONE:
+		logger.info("Settle: classified as {0}; popup still open".format([current_state]))
 		return
 
 	for window in _popup_windows:
 		if _is_on_screen(window):
+			logger.info("Settle: window {0} still on screen at size {1}".format([window, _xwayland.get_window_size(window)]))
 			return
 
 	# Falling edge only: a popup must actually have been on screen to have
@@ -191,6 +210,7 @@ func _settle_window(_window_id: int) -> void:
 	if not popup_on_screen:
 		return
 
+	logger.info("All popup windows off screen; emitting cleared")
 	popup_on_screen = false
 	_popup_state_machine.remove_state(_steam_quick_access_state)
 	_popup_state_machine.remove_state(_steam_main_menu_state)
@@ -200,6 +220,7 @@ func _settle_window(_window_id: int) -> void:
 ## True while a window is bigger than the 1x1 size Steam uses to hide popups.
 func _is_on_screen(window_id: int) -> bool:
 	if not _xwayland.has_window(window_id):
+		logger.info("Judgment: window {0} judgment on_screen=false, reason=window no longer exists".format([window_id]))
 		return false
 
 	var size := _xwayland.get_window_size(window_id)
@@ -214,11 +235,10 @@ func poll_now() -> void:
 		await (Engine.get_main_loop() as SceneTree).process_frame
 
 	_polling = true
-	var state := NONE
-	if await _page_visible("QuickAccess"):
-		state = QUICK_ACCESS
-	elif await _page_visible("MainMenu"):
-		state = MAIN_MENU
+	var qam_visible := await _page_visible("QuickAccess")
+	var menu_visible := false if qam_visible else await _page_visible("MainMenu")
+	var state := QUICK_ACCESS if qam_visible else (MAIN_MENU if menu_visible else NONE)
+	logger.info("Popup classify: QuickAccess visible {0}, MainMenu visible {1} -> {2}".format([qam_visible, menu_visible, state]))
 	_polling = false
 	_set_observed(state)
 
