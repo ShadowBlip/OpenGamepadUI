@@ -409,13 +409,22 @@ func _reassert_input_focus() -> void:
 ## window id tells us which window to watch. Re-writing our own atom fires a
 ## PropertyNotify, so gamescope re-picks the last holder and we win.
 func _on_focused_window_updated(_from: int, to: int) -> void:
+	# Steam's wedge flap re-signals the same window endlessly. Re-asserting on
+	# an unchanged value rewrites the focus atom every few milliseconds and the
+	# focus re-route itself is what makes both Steam's menu and our window flick.
+	if _from == to:
+		return
+
 	var managed := _managed_state_open()
 	logger.info("Focused window updated: from {0} to {1}, overlay window {2}, managed open {3}".format(
 		[_from, to, overlay_window_id, managed]))
 	if to == overlay_window_id or not managed:
 		return
 	_watch_steam_window(to)
-	_reassert_input_focus()
+
+	# Take focus back only when Steam actually holds it on the new window.
+	if xwayland_ogui != null and xwayland_ogui.has_input_focus(to):
+		_reassert_input_focus()
 
 
 ## Starts watching a Steam-side window for STEAM_INPUT_FOCUS changes.
