@@ -117,6 +117,12 @@ func _input(event: InputEvent) -> void:
 
 	var dbus_path := event.get_meta("dbus_path", "") as String
 
+	# Temporary instrumentation: one physical press of these must produce one
+	# log line. Two lines mean the button reached us through two routes.
+	if event.is_action("ui_accept") or event.is_action("ui_back") or event.is_action("ui_select"):
+		logger.info("Button seen: {0} pressed={1} dbus={2}".format(
+			[event.action, event.pressed, dbus_path]))
+
 	# Consume double inputs for controllers with DPads that have TRIGGER_HAPPY events
 	const possible_doubles := ["ui_left", "ui_right", "ui_up", "ui_down"]
 	for action in possible_doubles:
