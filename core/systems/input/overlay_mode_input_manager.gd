@@ -496,15 +496,12 @@ func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
 		_send_chord(["Gamepad:Button:QuickAccess"])
 
 
-## True while one of our own popups is what's actually shown. Membership is
-## not enough: after a cover-hide our bar sits on the stack without being
-## visible, and treating that as open would close every Steam popup the moment
-## it opens.
+## True while one of our own popups sits on the stack. A classified Steam
+## popup plus one of ours means we are covered: the Steam state was pushed on
+## top of our bar, which only happens when it appeared over an open quick bar.
 func _ours_open() -> bool:
-	var current := popup_state_machine.current_state()
 	for state in _our_popup_states:
-		if current == state:
-			logger.info("Judgment ours_open=true: current popup is {0}".format([current]))
+		if popup_state_machine.has_state(state):
 			return true
 	return false
 
