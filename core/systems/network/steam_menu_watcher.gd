@@ -2,19 +2,21 @@ extends Resource
 class_name SteamMenuWatcher
 
 ## Watches which Steam gaming-mode popup is open and emits state_changed when
-## the open popup changes. Steam popups open and close by resizing their
-## window, so gamescope window-change events drive every check; nothing here
-## polls on a timer. Emits cleared when a watched window returns to the
-## geometry it had while the desktop was clean, which means any popup has
-## fully left the screen. Call process(delta) each frame from a manager node.
+## the open popup changes. Steam popups open and close by sizing their window,
+## so gamescope window-change events drive every check; nothing here polls on
+## a timer. Every steam-process window is a popup candidate: windows can be
+## born at full menu size, so presence comes from geometry crossings, not from
+## a parked 1x1 baseline. A candidate that is on screen while no popup page is
+## visible is a persistent webhelper view and gets marked background, which
+## stops it from blocking. Call process(delta) each frame from a manager node.
 
 signal state_changed(state: String)
 signal cleared()
 signal popup_present()
 
-# True while a Steam popup window is on screen. Steam hides its popup windows
-# by sizing them to 1x1, the same test gamescope itself uses; window geometry
-# is the truth and DevTools visibility lags behind it during animations.
+# True while a popup candidate that is not background is on screen. Presence
+# comes from geometry, which is the truth; DevTools visibility lags behind it
+# during animations and says nothing about windows that never show a page.
 var popup_on_screen := false
 
 const NONE := "none"
@@ -34,8 +36,15 @@ var _polling := false
 var _xwayland: GamescopeDBusXWayland
 var _watched_windows: Array[int] = []
 var _steam_windows: Array[int] = []
+var _steam_pids := PackedInt64Array()
 var _popup_windows: Array[int] = []
+var _background: Array[int] = []
 var _needs_rescan := false
+
+# Set when a rescan drives classification, so windows on screen with no popup
+# page visible are marked background. Mid-session polls never mark: a popup
+# caught mid-animation can read not-visible and must not be dismissed.
+var _classify_marks := false
 
 
 func process(_delta: float) -> void:
@@ -75,6 +84,7 @@ func _on_reconnected() -> void:
 	logger.info("gamescope-dbus reconnected; rescanning popup watches")
 	_watched_windows.clear()
 	_popup_windows.clear()
+	_background.clear()
 	_steam_windows.clear()
 
 	if not _rescan():
@@ -89,6 +99,8 @@ func _on_reconnected() -> void:
 ## on-screen popup. Returns false when the daemon has no windows yet.
 func _rescan() -> bool:
 	_popup_windows.clear()
+	_background.clear()
+	_steam_windows.clear()
 	var windows := _xwayland.get_all_windows(_xwayland.root_window_id)
 	if windows.is_empty():
 		return false
@@ -97,56 +109,54 @@ func _rescan() -> bool:
 		_watch_window(window)
 
 	# Steam windows are the ones sharing a process with the window that holds
-	# input focus; games also resize, so only Steam windows count as popups.
-	var steam_pids := PackedInt64Array()
+	# input focus; games also resize, so only Steam windows count as candidates.
+	_steam_pids = PackedInt64Array()
 	for window in windows:
 		if _xwayland.has_input_focus(window):
-			steam_pids = _xwayland.get_pids_for_window(window)
+			_steam_pids = _xwayland.get_pids_for_window(window)
 			break
 
 	for window in windows:
 		for pid in _xwayland.get_pids_for_window(window):
-			if pid in steam_pids and not window in _steam_windows:
+			if pid in _steam_pids:
 				_steam_windows.append(window)
+				_add_candidate(window)
+				break
 
 	for window in _steam_windows:
 		for child in _xwayland.get_window_children(window):
 			_watch_window(child)
-			_track_popup_slot(child)
+			_add_candidate(child)
 
 	# A popup may already be on screen while we are connecting, or when the
-	# daemon or Steam restart under us. Classify it so the stack gets populated.
-	var on_screen := false
-	for window in _popup_windows:
-		if _is_on_screen(window):
-			logger.info("Rescan found popup on screen: window {0} size {1}".format([window, _xwayland.get_window_size(window)]))
-			on_screen = true
-			break
+	# daemon or Steam restart under us. Classify it so the stack gets populated
+	# and persistent views get marked background.
+	var on_screen := _any_candidate_on_screen()
+	logger.info("Rescan: steam pids " + str(_steam_pids) + ", candidates " + str(_popup_windows) + ", on_screen " + str(on_screen))
 
-	logger.info("Rescan: steam windows " + str(_steam_windows) + ", popup slots " + str(_popup_windows) + ", on_screen " + str(on_screen))
 	if on_screen and not popup_on_screen:
+		popup_on_screen = true
+		logger.info("Firing popup_present (rescan)")
 		popup_present.emit()
 
-	popup_on_screen = on_screen
 	if on_screen:
+		_classify_marks = true
 		poll_now.call_deferred()
 	elif current_state != NONE:
 		_set_observed(NONE)
 
 	return true
 
-## Popup windows live at 1x1 while hidden and cross upward when opened. Web-
-## helper views park at large sizes off screen and must never be mistaken for
-## popups, so only windows observed at 1x1 become tracked popup slots.
-func _track_popup_slot(window_id: int) -> void:
+
+## Every steam-process window is a popup candidate. Steam shows and hides
+## popups by sizing, and windows can be born at full menu size, so no parked
+## baseline is assumed.
+func _add_candidate(window_id: int) -> void:
 	if window_id <= 0 or window_id in _popup_windows:
-		return
-	if _is_on_screen(window_id):
-		logger.info("Ignoring window {0} as popup slot: parked size is {1}".format([window_id, _xwayland.get_window_size(window_id)]))
 		return
 
 	_popup_windows.append(window_id)
-	logger.info("Tracking popup slot window {0} (parked at 1x1)".format([window_id]))
+	logger.info("Armed popup candidate: window {0} size {1}".format([window_id, _xwayland.get_window_size(window_id)]))
 
 
 func _watch_window(window_id: int) -> void:
@@ -165,33 +175,52 @@ func _on_window_created(window_id: int) -> void:
 
 	# A Steam UI window that appeared after bind (Steam restarted under us)
 	# needs its children enumerated; window creation is rare enough to re-scan.
-	if not window_id in _popup_windows:
+	if not window_id in _steam_windows:
 		_rescan()
 
 
-## Steam popup windows are created as children of the Steam UI window. Watch
-## them so their geometry changes drive presence and state. The window can
-## grow before our watch lands, so its geometry is checked immediately too.
+## Steam popup windows are children of the Steam UI window. Watch them so
+## geometry drives presence and state; the window can grow before our watch
+## lands, so its size is checked immediately too.
 func _on_window_child_created(parent: int, child: int) -> void:
-	logger.info("Steam child window created: {0} under {1}".format([child, parent]))
+	logger.info("Steam child window created: {0} under {1} size {2}".format(
+		[child, parent, _xwayland.get_window_size(child)]))
 	_watch_window(child)
-	_track_popup_slot(child)
+	_add_candidate(child)
+
+	if _is_on_screen(child) and not popup_on_screen:
+		popup_on_screen = true
+		logger.info("Firing popup_present (child window {0})".format([child]))
+		popup_present.emit()
+		poll_now.call_deferred()
 
 
 func _on_window_property_updated(window_id: int, property: String) -> void:
 	if property != "Geometry":
 		return
 
+	# Steam windows discovered outside a scan become candidates on their first
+	# geometry event, so a popup born after bind is never missed.
+	if not window_id in _popup_windows and _owned_by_steam(window_id):
+		_add_candidate(window_id)
+
 	var size := _xwayland.get_window_size(window_id)
-	if not window_id in _popup_windows and size.x <= 1 and size.y <= 1:
-		_track_popup_slot(window_id)
+	var is_candidate := window_id in _popup_windows
+	var on_screen := is_candidate and size.x > 1 and size.y > 1
+	logger.info("Geometry changed: window {0} size {1}, candidate {2}, on_screen {3}, background {4}".format(
+		[window_id, size, is_candidate, on_screen, window_id in _background]))
 
-	var is_popup := window_id in _popup_windows
-	var on_screen := is_popup and size.x > 1 and size.y > 1
-	logger.info("Geometry changed: window {0} size {1}, popup slot {2}, on_screen {3}".format(
-		[window_id, size, is_popup, on_screen]))
+	if not is_candidate:
+		return
 
-	if on_screen and not popup_on_screen:
+	# A background view returning to hidden re-arms it as a popup candidate;
+	# only crossing back through hidden can make it a popup again.
+	if not on_screen and window_id in _background:
+		_background.erase(window_id)
+		logger.info("Window {0} hidden again; re-armed as popup candidate".format([window_id]))
+		return
+
+	if on_screen and not window_id in _background and not popup_on_screen:
 		popup_on_screen = true
 		logger.info("Firing popup_present (geometry, window {0})".format([window_id]))
 		popup_present.emit()
@@ -199,10 +228,15 @@ func _on_window_property_updated(window_id: int, property: String) -> void:
 	_settle_window(window_id)
 
 
-## Classifies the open popup after a window change, then reports whether the
-## window is back at its resting geometry, which means it fully left screen.
+func _owned_by_steam(window_id: int) -> bool:
+	for pid in _xwayland.get_pids_for_window(window_id):
+		if pid in _steam_pids:
+			return true
+	return false
+
+
 ## Classifies the open popup after a window change, then reports whether every
-## popup window is hidden again, which means any popup fully left the screen.
+## candidate is hidden again, which means any popup fully left the screen.
 func _settle_window(_window_id: int) -> void:
 	await poll_now()
 	if current_state != NONE:
@@ -210,27 +244,38 @@ func _settle_window(_window_id: int) -> void:
 		return
 
 	for window in _popup_windows:
+		if window in _background:
+			continue
 		if _is_on_screen(window):
 			logger.info("Settle: window {0} still on screen at size {1}".format([window, _xwayland.get_window_size(window)]))
 			return
 
 	# Falling edge only: a popup must actually have been on screen to have
-	# "fully cleared". Windows are created at 1x1 before their slide, so an
-	# idle check must never emit.
+	# "fully cleared". An idle check must never emit.
 	if not popup_on_screen:
 		return
 
-	logger.info("All popup windows off screen; emitting cleared")
+	logger.info("All popup candidates off screen; emitting cleared")
 	popup_on_screen = false
 	_popup_state_machine.remove_state(_steam_quick_access_state)
 	_popup_state_machine.remove_state(_steam_main_menu_state)
 	cleared.emit()
 
 
+## True while any candidate that is not background is on screen.
+func _any_candidate_on_screen() -> bool:
+	for window in _popup_windows:
+		if window in _background:
+			continue
+		if _is_on_screen(window):
+			return true
+	return false
+
+
 ## True while a window is bigger than the 1x1 size Steam uses to hide popups.
 func _is_on_screen(window_id: int) -> bool:
 	if not _xwayland.has_window(window_id):
-		logger.info("Judgment: window {0} judgment on_screen=false, reason=window no longer exists".format([window_id]))
+		logger.info("Judgment: window {0} on_screen=false, reason=window no longer exists".format([window_id]))
 		return false
 
 	var size := _xwayland.get_window_size(window_id)
@@ -248,14 +293,30 @@ func poll_now() -> void:
 	var qam_visible := await _page_visible("QuickAccess")
 	var menu_visible := false if qam_visible else await _page_visible("MainMenu")
 	var state := QUICK_ACCESS if qam_visible else (MAIN_MENU if menu_visible else NONE)
-	logger.info("Popup classify: QuickAccess visible {0}, MainMenu visible {1} -> {2}".format([qam_visible, menu_visible, state]))
+	var marks := _classify_marks
+	_classify_marks = false
+	logger.info("Popup classify: QuickAccess visible {0}, MainMenu visible {1} -> {2}, marks {3}".format(
+		[qam_visible, menu_visible, state, marks]))
 	_polling = false
-	# DevTools visibility flickers while a popup is open, sometimes reading
-	# hidden between frames. Geometry is the truth for presence, so never
-	# downgrade to none while something is still on screen.
-	if state == NONE and popup_on_screen:
+
+	# DevTools visibility flickers while a popup is open and can read hidden
+	# between frames. Geometry is the truth for presence, so never downgrade
+	# to none while a candidate is still on screen.
+	if state == NONE and current_state != NONE and popup_on_screen:
 		logger.info("Judgment: classify=none but popup on screen; keeping {0}".format([current_state]))
 		return
+
+	# Only a scan may dismiss on-screen windows as background: a popup caught
+	# mid-animation can read not-visible and must not be mistaken for a view.
+	if state == NONE and marks:
+		for window in _popup_windows:
+			if _is_on_screen(window) and not window in _background:
+				_background.append(window)
+				logger.info("Marked window {0} background: on screen at size {1} with no popup page visible".format(
+					[window, _xwayland.get_window_size(window)]))
+
+	popup_on_screen = _any_candidate_on_screen()
+	logger.info("Presence after classify: {0}".format([popup_on_screen]))
 	_set_observed(state)
 
 
@@ -287,10 +348,12 @@ func _page_visible(prefix: String) -> bool:
 	var args := await request.request_completed as Array
 	request.queue_free()
 	if args[0] != HTTPRequest.Result.RESULT_SUCCESS or args[1] != 200:
+		logger.info("DevTools HTTP list failed: result={0} status={1}".format([args[0], args[1]]))
 		return false
 
 	var pages = JSON.parse_string((args[3] as PackedByteArray).get_string_from_utf8())
 	if not (pages is Array):
+		logger.info("DevTools HTTP list returned no page array")
 		return false
 
 	for page in pages:
@@ -298,6 +361,8 @@ func _page_visible(prefix: String) -> bool:
 			continue
 		if await _devtools_page_is_visible(String(page.get("webSocketDebuggerUrl", ""))):
 			return true
+
+	logger.info("DevTools: no visible page titled '{0}...'".format([prefix]))
 	return false
 
 
@@ -313,7 +378,7 @@ func _devtools_page_is_visible(ws_url: String) -> bool:
 	var deadline := Time.get_ticks_msec() + 1000
 	while peer.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		if Time.get_ticks_msec() > deadline or peer.get_ready_state() == WebSocketPeer.STATE_CLOSED:
-			logger.debug("Timed out opening DevTools socket")
+			logger.info("DevTools socket timed out for {0}".format([ws_url]))
 			return false
 		peer.poll()
 		await root_loop.process_frame
@@ -332,7 +397,10 @@ func _devtools_page_is_visible(ws_url: String) -> bool:
 			if message is Dictionary and int(message.get("id", 0)) == 1:
 				var result: Dictionary = message.get("result", {})
 				var value: Dictionary = result.get("result", {})
-				return String(value.get("value", "")) == "visible"
+				var visibility := String(value.get("value", ""))
+				logger.info("DevTools visibility for {0}: {1}".format([ws_url, visibility]))
+				return visibility == "visible"
 		await root_loop.process_frame
 
+	logger.info("DevTools: no visibility answer for {0}".format([ws_url]))
 	return false
