@@ -146,11 +146,6 @@ state_machine = ExtResource("18_q6xfk")
 state = ExtResource("19_orchh")
 on_signal = "button_up"
 
-[node name="ClearOverlay" parent="MarginContainer/PanelContainer/MarginContainer/VBoxContainer/ButtonContainer/GamepadButton" instance=ExtResource("12_ldp5y")]
-state_machine = ExtResource("4_n117t")
-action = 6
-on_signal = "button_up"
-
 [node name="Spacer" type="Control" parent="MarginContainer/PanelContainer/MarginContainer/VBoxContainer/ButtonContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -167,11 +162,6 @@ on_signal = "button_up"
 [node name="StateUpdater2" parent="MarginContainer/PanelContainer/MarginContainer/VBoxContainer/ButtonContainer/SettingsButton" instance=ExtResource("12_ldp5y")]
 state_machine = ExtResource("18_q6xfk")
 state = ExtResource("19_orchh")
-on_signal = "button_up"
-
-[node name="ClearOverlay" parent="MarginContainer/PanelContainer/MarginContainer/VBoxContainer/ButtonContainer/SettingsButton" instance=ExtResource("12_ldp5y")]
-state_machine = ExtResource("4_n117t")
-action = 6
 on_signal = "button_up"
 
 [node name="PlayingNowContainer" type="HBoxContainer" parent="MarginContainer/PanelContainer/MarginContainer/VBoxContainer"]

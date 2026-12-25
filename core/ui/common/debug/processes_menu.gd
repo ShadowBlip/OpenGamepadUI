@@ -94,7 +94,7 @@ func _update_pid_tree() -> void:
 func _update_tree_for_display(display_name: String, tree: Tree, root: TreeItem) -> void:
 	if not display_name in _xwaylands:
 		return
-	var xwayland := _xwaylands[display_name] as GamescopeXWayland
+	var xwayland := _xwaylands[display_name] as GamescopeDBusXWayland
 
 	# Get all windows for the given Gamescope display
 	var windows_root := xwayland.root_window_id

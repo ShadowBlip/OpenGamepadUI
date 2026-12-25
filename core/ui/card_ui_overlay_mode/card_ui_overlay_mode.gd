@@ -3,6 +3,11 @@ extends Control
 # Managers
 var platform := load("res://core/global/platform.tres") as Platform
 var gamescope := load("res://core/systems/gamescope/gamescope.tres") as GamescopeInstance
+
+## Whether the underlay window held STEAM_OVERLAY when we last took over.
+var set_steam_input_focus := false
+var set_steam_overlay_focus := false
+var set_steam_notification := 0
 var launch_manager := load("res://core/global/launch_manager.tres") as LaunchManager
 var settings_manager := load("res://core/global/settings_manager.tres") as SettingsManager
 var input_plumber := load("res://core/systems/input/input_plumber.tres") as InputPlumberInstance
@@ -22,10 +27,12 @@ var base_state := preload("res://assets/state/states/in_game.tres") as State
 
 # Xwayland 
 var managed_states: Array[State] = [quick_bar_state, settings_state, gamepad_state]
-var xwayland_primary := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
-var xwayland_ogui := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
+var _steam_popup_states: Array[State] = [
+	preload("res://assets/state/states/steam_quick_access.tres") as State,
+	preload("res://assets/state/states/steam_main_menu.tres") as State,
+]
+var xwayland_ogui: GamescopeDBusXWayland
 var overlay_window_id := 0
-var set_steam_overlay_focus := false
 
 # Process
 var PID: int = OS.get_process_id()
@@ -34,6 +41,8 @@ var cmdargs := OS.get_cmdline_args()
 var underlay_log: FileAccess
 var underlay_process: int
 var underlay_window_id: int
+var xwayland_primary: GamescopeDBusXWayland
+var _watched_steam_windows: Array[int] = []
 
 # UI References
 @onready var quick_bar_menu := $%QuickBarMenu
@@ -67,10 +76,7 @@ var logger := Log.get_logger("Main", Log.LEVEL.INFO)
 ## Sets up overlay mode.
 func _init():
 	# Discover the OpenGamepadUI window ID
-	if xwayland_ogui:
-		var ogui_windows := xwayland_ogui.get_windows_for_pid(PID)
-		if not ogui_windows.is_empty():
-			overlay_window_id = ogui_windows[0]
+	_ensure_xwaylands()
 	if overlay_window_id <= 0:
 		logger.error("Unable to detect Window ID. Overlay is not going to work!")
 	logger.info("Found primary window id: {0}".format([overlay_window_id]))
@@ -160,7 +166,19 @@ func _setup_overlay_mode(args: PackedStringArray) -> void:
 
 	# Whenever an popup state is pushed, update the global state
 	var on_popup_state_changed := func(_from: State, to: State):
-		if to:
+		logger.info("Popup stack changed: {0} -> {1}".format([_from, to]))
+
+		# Only our own popups justify the global take-over. Reacting to a Steam
+		# observed state would steal focus the moment its menu opens, which is
+		# how MM came to hide immediately upon opening. Our menus live on the
+		# popup, global, and menu stacks.
+		var ours_open := false
+		for state in managed_states:
+			if popup_state_machine.has_state(state) or state_machine.has_state(state) \
+					or menu_state_machine.has_state(state):
+				ours_open = true
+				break
+		if ours_open:
 			state_machine.push_state(popup_state)
 		else:
 			state_machine.remove_state(popup_state)
@@ -232,6 +250,10 @@ func _remove_children(remove_list: PackedStringArray, parent:Node) -> void:
 func _start_steam_process(args: PackedStringArray) -> void:
 	logger.debug("Starting steam: " + str(args))
 	var underlay_log_path := OS.get_environment("HOME") + "/.steam-stdout.log"
+
+	# Steam creates its window late, so let the daemon's lifecycle signal finish the lookup.
+	_ensure_xwaylands()
+
 	_start_underlay_process(args, underlay_log_path)
 	_find_underlay_window_id()
 
@@ -265,70 +287,258 @@ func _start_underlay_process(args: PackedStringArray, _log_path: String) -> void
 	underlay_process = Reaper.create_process(command, args)
 
 
-## Called to identify the xwayland window ID of the underlay process.
-func _find_underlay_window_id() -> void:
-	# Find Steam in the display tree
-	var root_win_id := xwayland_ogui.root_window_id
-	var all_windows := xwayland_ogui.get_all_windows(root_win_id)
-	for window in all_windows:
+## Finds the window whose atoms we swap with. The daemon's FocusedWindow
+## property names the window gamescope actually routes input to, which pid
+## and X11-atom lookups kept getting wrong: Steam's windows belong to
+## steamwebhelper children and get recreated, and while our overlay is up our
+## own window is the focus holder. Re-run on every toggle, dropping a cached
+## id as soon as it goes stale.
+func _refresh_underlay_window_id() -> void:
+	_ensure_xwaylands()
+	if xwayland_ogui == null:
+		return
+	# Keep the cached window while it lives: Steam's QAM opens as a new
+	# focused window, and re-pointing the cache there would save and restore
+	# atoms on a transient popup instead of Steam's real window.
+	if underlay_window_id > 0 and not xwayland_ogui.has_window(underlay_window_id):
+		underlay_window_id = 0
+	if underlay_window_id > 0:
+		return
+	var focused := xwayland_primary.focused_window if xwayland_primary != null else 0
+	logger.info("Underlay lookup: focused {0}, overlay window {1}".format([focused, overlay_window_id]))
+	if focused > 0 and focused != overlay_window_id and xwayland_ogui.has_window(focused) \
+			and not _is_gamescope_internal(focused):
+		logger.info("Found steam! " + str(focused))
+		underlay_window_id = focused
+		return
+	for window in xwayland_ogui.get_all_windows(xwayland_ogui.root_window_id):
 		if window == overlay_window_id:
 			continue
-		if xwayland_ogui.has_notification(window):
+		if xwayland_ogui.has_input_focus(window) and not _is_gamescope_internal(window):
+			logger.info("Found steam! " + str(window))
 			underlay_window_id = window
-			logger.info("Found steam! " + str(underlay_window_id))
-			break
+			return
 
-	# If we didn't find the window_id, set up a tiemr to loop back and try again.
-	if underlay_window_id <= 0:
-		logger.debug("Unable to find steam PID. Checking again in 1 second...")
-		var underlay_window_timer := Timer.new()
-		underlay_window_timer.set_one_shot(true)
-		underlay_window_timer.set_timer_process_callback(Timer.TIMER_PROCESS_IDLE)
-		underlay_window_timer.timeout.connect(_find_underlay_window_id)
-		add_child(underlay_window_timer)
-		underlay_window_timer.start()
+	logger.info("Underlay lookup failed: focused {0} not usable and no focused window among {1} windows".format(
+		[focused, xwayland_ogui.get_all_windows(xwayland_ogui.root_window_id).size()]))
+
+
+## A webhelper rebuild can leave a blank fullscreen window owned by gamescope
+## alone (pids == [1]) holding STEAM_INPUT_FOCUS. Swapping with one restores
+## focus into a surface nothing renders, which reads as lost input.
+func _is_gamescope_internal(window_id: int) -> bool:
+	var pids := xwayland_ogui.get_pids_for_window(window_id)
+	if pids.size() == 1 and pids[0] == 1:
+		logger.info("Ignoring gamescope-internal window {0} (pids == [1])".format([window_id]))
+		return true
+	return false
+
+
+## Returns true if the cached underlay window id still names a live window.
+func _underlay_window_alive() -> bool:
+	_ensure_xwaylands()
+	return underlay_window_id > 0 and xwayland_ogui != null and xwayland_ogui.has_window(underlay_window_id)
+
+
+## Gamescope discovery can finish after this scene loads, so re-fetch the
+## XWayland instance and cached ids whenever they are missing.
+func _ensure_xwaylands() -> void:
+	if xwayland_ogui == null:
+		xwayland_ogui = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
+		if xwayland_ogui == null:
+			return
+
+		if overlay_window_id <= 0:
+			var ogui_windows := xwayland_ogui.get_windows_for_pid(PID)
+			if not ogui_windows.is_empty():
+				overlay_window_id = ogui_windows[0]
+				logger.info("Found primary window id: {0}".format([overlay_window_id]))
+
+	if not xwayland_ogui.window_created.is_connected(_on_underlay_window_created):
+		xwayland_ogui.window_created.connect(_on_underlay_window_created)
+		logger.info("Armed signal: window_created on OGUI XWayland")
+	if not xwayland_ogui.window_property_updated.is_connected(_on_steam_property_updated):
+		xwayland_ogui.window_property_updated.connect(_on_steam_property_updated)
+		logger.info("Armed signal: window_property_updated on OGUI XWayland")
+
+	if xwayland_primary == null:
+		xwayland_primary = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
+	if xwayland_primary != null and not xwayland_primary.focused_window_updated.is_connected(_on_focused_window_updated):
+		xwayland_primary.focused_window_updated.connect(_on_focused_window_updated)
+		logger.info("Armed signal: focused_window_updated on primary XWayland")
+
+
+
+
+## Returns true while one of the overlay states (quick bar, settings, gamepad)
+## should hold input focus. Our menus open on three machines: the quick bar
+## on the popup stack, settings on the global one, gamepad and library
+## settings on the menu stack.
+func _managed_state_open() -> bool:
+	for state in managed_states:
+		if popup_state_machine.has_state(state) or state_machine.has_state(state) \
+				or menu_state_machine.has_state(state):
+			logger.info("Managed state open: {0} (popup_stack={1} global_stack={2})".format(
+				[state, popup_state_machine.current_state(), state_machine.current_state()]))
+			return true
+	return false
+
+
+## Takes STEAM_INPUT_FOCUS back when another overlay holds it while one of our
+## states is open.
+func _reassert_input_focus() -> void:
+	if overlay_window_id <= 0 or xwayland_ogui == null:
+		_ensure_xwaylands()
+		return
+	if xwayland_ogui.has_input_focus(overlay_window_id):
+		return
+	# Never write focus while a Steam popup is on screen; a write landing in
+	# its window-tree rebuild leaves focus half-moved and wedges input. The
+	# signals that fire on popup close re-run this path.
+	for state in _steam_popup_states:
+		if popup_state_machine.has_state(state):
+			logger.info("Re-assert held: Steam popup {0} is on screen".format([state]))
+			return
+	logger.info("Another overlay holds input focus; re-asserting")
+	if xwayland_ogui.set_input_focus(overlay_window_id, 1) != OK:
+		logger.error("Unable to re-assert STEAM_INPUT_FOCUS atom!")
+
+
+## Called when gamescope moves keyboard focus. Steam's QAM takes focus by
+## setting STEAM_INPUT_FOCUS on its own window, which we can watch; the new
+## window id tells us which window to watch. Re-writing our own atom fires a
+## PropertyNotify, so gamescope re-picks the last holder and we win.
+func _on_focused_window_updated(_from: int, to: int) -> void:
+	# Steam's wedge flap re-signals the same window endlessly. Re-asserting on
+	# an unchanged value rewrites the focus atom every few milliseconds and the
+	# focus re-route itself is what makes both Steam's menu and our window flick.
+	if _from == to:
+		return
+
+	var managed := _managed_state_open()
+	logger.info("Focused window updated: from {0} to {1}, overlay window {2}, managed open {3}".format(
+		[_from, to, overlay_window_id, managed]))
+	if to == overlay_window_id or not managed:
+		return
+	_watch_steam_window(to)
+
+	# Take focus back only when Steam actually holds it on the new window.
+	if xwayland_ogui != null and xwayland_ogui.has_input_focus(to):
+		_reassert_input_focus()
+
+
+## Starts watching a Steam-side window for STEAM_INPUT_FOCUS changes.
+func _watch_steam_window(window_id: int) -> void:
+	if window_id <= 0 or window_id in _watched_steam_windows:
+		return
+	if xwayland_ogui != null and xwayland_ogui.watch_window(window_id) == OK:
+		_watched_steam_windows.append(window_id)
+
+
+## Called when a watched window's atom changes. If Steam asserted input on
+## its own window while one of our states is open, take focus back.
+func _on_steam_property_updated(window_id: int, property: String) -> void:
+	var managed := _managed_state_open()
+	var holds := xwayland_ogui != null and xwayland_ogui.has_input_focus(window_id)
+	logger.info("Steam property updated: window {0} property {1} ours {2} managed open {3} steam holds input focus {4}".format(
+		[window_id, property, window_id == overlay_window_id, managed, holds]))
+	if window_id == overlay_window_id or property != "STEAM_INPUT_FOCUS":
+		return
+	if not managed:
+		return
+	if holds:
+		logger.info("Steam asserted input on window {0}; re-asserting ours".format([window_id]))
+		_reassert_input_focus()
+
+
+## Looks up the underlay window id, which may not exist yet.
+func _find_underlay_window_id() -> void:
+	_refresh_underlay_window_id()
+
+
+## Re-checks the underlay lookup when the daemon reports a new window.
+func _on_underlay_window_created(_window_id: int) -> void:
+	if underlay_window_id > 0:
+		return
+	_refresh_underlay_window_id()
 
 
 ## Called when the base state is entered.
 func _on_base_state_entered(_from: State) -> void:
 	logger.debug("Setting Underlay proccess window as overlay")
+	_refresh_underlay_window_id()
 
-	# Manage input focus
 	input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_PASS)
-	if xwayland_ogui.set_input_focus(overlay_window_id, 0) != OK:
-		logger.error("Unable to set STEAM_INPUT_FOCUS atom!")
-	if xwayland_ogui.set_input_focus(underlay_window_id, 1) != OK:
-		logger.error("Unable to set STEAM_INPUT_FOCUS atom!")
 
-	# Manage overlay
-	xwayland_ogui.set_overlay(overlay_window_id, 0)
-	if self.set_steam_overlay_focus:
-		xwayland_ogui.set_overlay(underlay_window_id, 1)
+	if xwayland_ogui == null:
+		logger.warn("No Gamescope XWayland available; cannot manage overlay window state")
+		return
+
+	# Hand every atom back exactly as we found it: restore each one only if
+	# the underlay held it when we took over. Without this the underlay's
+	# window comes back with the wrong routing state and input dies.
+	if xwayland_ogui.set_window_state(overlay_window_id, 0, 0) != OK:
+		logger.error("Unable to set window state for the overlay window!")
+	if underlay_window_id > 0:
+		logger.info("Handing atoms back to underlay {0}: saved focus={1} overlay={2} notification={3}; live focus={4} overlay={5} notification={6}".format(
+			[underlay_window_id, set_steam_input_focus, set_steam_overlay_focus, set_steam_notification,
+				xwayland_ogui.has_input_focus(underlay_window_id), xwayland_ogui.get_overlay(underlay_window_id) == 1,
+				xwayland_ogui.get_notification(underlay_window_id)]))
+		# Steam re-asserts its own atoms on menu close; rewriting an unchanged
+		# value doubles the focus re-route and multiplies wedge chances.
+		if set_steam_input_focus and not xwayland_ogui.has_input_focus(underlay_window_id) \
+				and xwayland_ogui.set_input_focus(underlay_window_id, 1) != OK:
+			logger.error("Unable to restore input focus to the underlay window!")
+		if set_steam_overlay_focus and not xwayland_ogui.has_overlay(underlay_window_id) \
+				and xwayland_ogui.set_overlay(underlay_window_id, 1) != OK:
+			logger.error("Unable to restore overlay to the underlay window!")
+		if set_steam_notification > 0 \
+				and xwayland_ogui.get_notification(underlay_window_id) != set_steam_notification \
+				and xwayland_ogui.set_notification(underlay_window_id, set_steam_notification) != OK:
+			logger.error("Unable to restore notification to the underlay window!")
+	set_steam_input_focus = false
+	set_steam_overlay_focus = false
+	set_steam_notification = 0
+	logger.info("Retired Steam atom snapshot")
 
 
-## Called when a the base state is exited.
+## Called when the base state is exited.
 func _on_base_state_exited(_to: State) -> void:
 	logger.debug("Setting OpenGamepadUI window as overlay")
+	_refresh_underlay_window_id()
 
-	# Manage input focus
+	if xwayland_ogui == null:
+		logger.warn("No Gamescope XWayland available; cannot manage overlay window state")
+		return
+
 	input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_ALL)
-	if xwayland_ogui.set_input_focus(overlay_window_id, 1) != OK:
-		logger.error("Unable to set STEAM_INPUT_FOCUS atom!")
-	if xwayland_ogui.set_input_focus(underlay_window_id, 0) != OK:
-		logger.error("Unable to set STEAM_INPUT_FOCUS atom!")
 
-	# Manage overlay
-	self.set_steam_overlay_focus = xwayland_ogui.get_overlay(underlay_window_id) == 1
-	xwayland_ogui.set_overlay(overlay_window_id, 1)
-	if self.set_steam_overlay_focus:
-		xwayland_ogui.set_overlay(underlay_window_id, 0)
+	# Take focus and the overlay slot from the underlay, remembering whether it
+	# held the overlay so _on_base_state_entered can hand it back.
+	if xwayland_ogui.set_window_state(overlay_window_id, 1, 1) != OK:
+		logger.error("Unable to set window state for the overlay window!")
+	if underlay_window_id > 0:
+		set_steam_input_focus = xwayland_ogui.has_input_focus(underlay_window_id)
+		set_steam_overlay_focus = xwayland_ogui.get_overlay(underlay_window_id) == 1
+		set_steam_notification = xwayland_ogui.get_notification(underlay_window_id)
+		logger.info("Steam atoms snapshotted on underlay {0}: focus={1} overlay={2} notification={3}".format(
+			[underlay_window_id, set_steam_input_focus, set_steam_overlay_focus, set_steam_notification]))
+		# The in-game underlay usually holds none of these atoms; writing zeros
+		# anyway re-runs Steam's focus selection and multiplies wedge chances.
+		if (set_steam_input_focus or set_steam_overlay_focus) \
+				and xwayland_ogui.set_window_state(underlay_window_id, 0, 0) != OK:
+			logger.error("Unable to set window state for the underlay window!")
+		if set_steam_notification > 0 and xwayland_ogui.set_notification(underlay_window_id, 0) != OK:
+			logger.error("Unable to clear notification on the underlay window!")
 
 
 ## Verifies steam is still running by checking for the steam overlay, closes otherwise.
 func _check_exit() -> void:
 	if Reaper.get_pid_state(underlay_process) in ["R (running)", "S (sleeping)"]:
 		return
-	if xwayland_ogui.has_overlay(underlay_window_id):
+	# A stale id can name a recycled window, so only trust the overlay atom on
+	# a window we know is still alive.
+	if _underlay_window_alive() and xwayland_ogui.has_overlay(underlay_window_id):
 		return
 	logger.debug("Steam closed. Shutting down.")
 	get_tree().quit()

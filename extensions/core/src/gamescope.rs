@@ -1,31 +1,24 @@
-pub mod x11_client;
+pub mod dbus_client;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::env;
-use std::sync::mpsc;
-use std::thread;
 use std::time::{Duration, Instant};
-use x11_client::GamescopeXWayland;
 
-use gamescope_x11_client::atoms::GamescopeAtom;
-use gamescope_x11_client::xwayland::XWayland;
+use dbus_client::{discover_dbus_displays, GamescopeDBusXWayland};
 
 use godot::prelude::*;
 
 use godot::classes::{Engine, Resource};
 
-/// How long to wait for an X11 display to connect
-/// before giving up on it.
-const DISPLAY_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
-
 #[derive(GodotClass)]
 #[class(base=Resource)]
 pub struct GamescopeInstance {
     base: Base<Resource>,
-    xwaylands: HashMap<String, Gd<GamescopeXWayland>>,
+    xwaylands: HashMap<String, Gd<GamescopeDBusXWayland>>,
     xwayland_primary: String,
     xwayland_ogui: String,
     xwayland_game: String,
+    last_scan: Instant,
 }
 
 #[godot_api]
@@ -51,29 +44,36 @@ impl GamescopeInstance {
     #[constant]
     const EXTRA_UNKNOWN_GAME_ID: u32 = 413091;
 
-    /// Return the Gamescope XWayland of the given type.
+    /// Return the Gamescope XWayland of the given type. Re-discovers
+    /// displays when the requested one is not known yet, at most once a
+    /// second, so consumers that loaded before gamescope appeared recover on
+    /// their own.
     #[func]
-    pub fn get_xwayland(&self, kind: u32) -> Option<Gd<GamescopeXWayland>> {
-        match kind {
-            GamescopeInstance::XWAYLAND_TYPE_PRIMARY => {
-                let xwayland = self.xwaylands.get(&self.xwayland_primary);
-                xwayland.cloned()
-            }
-            GamescopeInstance::XWAYLAND_TYPE_OGUI => {
-                let xwayland = self.xwaylands.get(&self.xwayland_ogui);
-                xwayland.cloned()
-            }
-            GamescopeInstance::XWAYLAND_TYPE_GAME => {
-                let xwayland = self.xwaylands.get(&self.xwayland_game);
-                xwayland.cloned()
-            }
-            _ => None,
+    pub fn get_xwayland(&mut self, kind: u32) -> Option<Gd<GamescopeDBusXWayland>> {
+        let missing = match kind {
+            GamescopeInstance::XWAYLAND_TYPE_PRIMARY => self.xwayland_primary.is_empty(),
+            GamescopeInstance::XWAYLAND_TYPE_OGUI => self.xwayland_ogui.is_empty(),
+            GamescopeInstance::XWAYLAND_TYPE_GAME => self.xwayland_game.is_empty(),
+            _ => false,
+        };
+
+        if missing && self.last_scan.elapsed() >= Duration::from_secs(1) {
+            self.rescan();
         }
+
+        let name = match kind {
+            GamescopeInstance::XWAYLAND_TYPE_PRIMARY => &self.xwayland_primary,
+            GamescopeInstance::XWAYLAND_TYPE_OGUI => &self.xwayland_ogui,
+            GamescopeInstance::XWAYLAND_TYPE_GAME => &self.xwayland_game,
+            _ => return None,
+        };
+
+        self.xwaylands.get(name).cloned()
     }
 
     /// Return all known XWayland instances
     #[func]
-    pub fn get_xwaylands(&self) -> Array<Gd<GamescopeXWayland>> {
+    pub fn get_xwaylands(&self) -> Array<Gd<GamescopeDBusXWayland>> {
         let mut xwaylands = array![];
         for xwayland in self.xwaylands.values() {
             xwaylands.push(xwayland);
@@ -84,9 +84,41 @@ impl GamescopeInstance {
 
     /// Returns the XWayland display with the given name (e.g. ":0")
     #[func]
-    pub fn get_xwayland_by_name(&self, name: GString) -> Option<Gd<GamescopeXWayland>> {
+    pub fn get_xwayland_by_name(&self, name: GString) -> Option<Gd<GamescopeDBusXWayland>> {
         let name: String = name.into();
         self.xwaylands.get(&name).cloned()
+    }
+
+    /// Discover XWayland displays published by the gamescope-dbus daemon and
+    /// add any that were not known when this instance was created. Returns the
+    /// number of known displays.
+    #[func]
+    pub fn rescan(&mut self) -> u32 {
+        self.last_scan = Instant::now();
+
+        let ogui_display = env::var("DISPLAY").unwrap_or(":0".into());
+        for display in discover_dbus_displays() {
+            if self.xwaylands.contains_key(&display) {
+                continue;
+            }
+
+            log::debug!("Discovered XWayland display: {display}");
+            let xwayland = GamescopeDBusXWayland::new(display.as_str());
+
+            // Categorize the discovered displays
+            if display == ogui_display {
+                self.xwayland_ogui = display.clone();
+            }
+            if xwayland.bind().get_is_primary() {
+                self.xwayland_primary = display.clone();
+            } else {
+                self.xwayland_game = display.clone();
+            }
+
+            self.xwaylands.insert(display, xwayland);
+        }
+
+        self.xwaylands.len() as u32
     }
 
     /// Process Gamescope signals and emit them as Godot signals. This method
@@ -114,116 +146,22 @@ impl IResource for GamescopeInstance {
                 xwayland_primary: Default::default(),
                 xwayland_ogui: Default::default(),
                 xwayland_game: Default::default(),
+                last_scan: Instant::now(),
             };
         }
 
-        // Discover any gamescope instances
-        let result = discover_gamescope_displays();
-        let x11_displays = match result {
-            Ok(displays) => displays,
-            Err(e) => {
-                log::warn!("Failed to get Gamescope displays: {e:?}");
-                return Self {
-                    base,
-                    xwaylands: HashMap::new(),
-                    xwayland_primary: Default::default(),
-                    xwayland_ogui: Default::default(),
-                    xwayland_game: Default::default(),
-                };
-            }
-        };
-
-        // Get the X11 display that the process knows about
-        let ogui_display = env::var("DISPLAY").unwrap_or(":0".into());
-
-        // Keep track of discovered XWaylands
-        let mut xwaylands = HashMap::new();
-        let mut xwayland_primary = Default::default();
-        let mut xwayland_ogui = Default::default();
-        let mut xwayland_game = Default::default();
-
-        // Create an XWayland instance for each discovered XWayland display
-        for display in x11_displays {
-            log::debug!("Discovered XWayland display: {display}");
-            let xwayland = GamescopeXWayland::new(display.as_str());
-
-            // Categorize the discovered displays
-            if display == ogui_display {
-                xwayland_ogui = display.clone();
-            }
-            if xwayland.bind().get_is_primary() {
-                xwayland_primary = display.clone();
-            } else {
-                xwayland_game = display.clone();
-            }
-
-            xwaylands.insert(display, xwayland);
-        }
-
-        // Create a new Gamescope instance
-        Self {
+        // Create a new Gamescope instance and discover any gamescope instances
+        // through the gamescope-dbus daemon
+        let mut instance = Self {
             base,
-            xwaylands,
-            xwayland_ogui,
-            xwayland_game,
-            xwayland_primary,
-        }
-    }
-}
+            xwaylands: HashMap::new(),
+            xwayland_primary: Default::default(),
+            xwayland_ogui: Default::default(),
+            xwayland_game: Default::default(),
+            last_scan: Instant::now(),
+        };
+        instance.rescan();
 
-/// Returns the names of every X11 display that is a Gamescope XWayland
-fn discover_gamescope_displays() -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let mut seen = HashSet::new();
-    let displays = gamescope_x11_client::discover_x11_displays()?
-        .into_iter()
-        .filter(|display| seen.insert(display.clone()));
-
-    let probes: Vec<(String, mpsc::Receiver<bool>)> = displays
-        .map(|display| {
-            let (tx, rx) = mpsc::sync_channel(1);
-            let name = display.clone();
-            thread::spawn(move || {
-                let _ = tx.try_send(is_gamescope_display(&name));
-            });
-            (display, rx)
-        })
-        .collect();
-
-    let deadline = Instant::now() + DISPLAY_PROBE_TIMEOUT;
-    let mut gamescope_displays = Vec::new();
-    for (display, rx) in probes {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        match rx.recv_timeout(remaining) {
-            Ok(true) => gamescope_displays.push(display),
-            Ok(false) => (),
-            Err(_) => log::warn!("Display {display} did not respond in time; skipping it"),
-        }
-    }
-
-    Ok(gamescope_displays)
-}
-
-/// Connects to the given display and reports whether it is a Gamescope XWayland.
-fn is_gamescope_display(display: &str) -> bool {
-    let mut xwayland = XWayland::new(display.to_string());
-    if let Err(e) = xwayland.connect() {
-        log::debug!("Failed to connect to display {display}: {e:?}");
-        return false;
-    }
-
-    let root_window_id = match xwayland.get_root_window_id() {
-        Ok(root_window_id) => root_window_id,
-        Err(e) => {
-            log::debug!("Failed to get root window for display {display}: {e:?}");
-            return false;
-        }
-    };
-
-    match xwayland.has_xprop(root_window_id, GamescopeAtom::XwaylandServerId) {
-        Ok(is_gamescope) => is_gamescope,
-        Err(e) => {
-            log::debug!("Failed to query display {display}: {e:?}");
-            false
-        }
+        instance
     }
 }

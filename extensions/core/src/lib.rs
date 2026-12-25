@@ -37,6 +37,11 @@ static DBUS_SYSTEM: Lazy<Arc<Mutex<Option<Connection>>>> = Lazy::new(dbus_system
 /// Shared blocking connection to the DBus system bus
 static DBUS_SYSTEM_BLOCKING: Lazy<Option<blocking::Connection>> =
     Lazy::new(dbus_system_blocking_init);
+/// Shared connection to the DBus session bus
+static DBUS_SESSION: Lazy<Arc<Mutex<Option<Connection>>>> = Lazy::new(dbus_session_init);
+/// Shared blocking connection to the DBus session bus
+static DBUS_SESSION_BLOCKING: Lazy<Option<blocking::Connection>> =
+    Lazy::new(dbus_session_blocking_init);
 /// Channel used to signal shutting down tokio runtime
 static CHANNEL: Lazy<Channel> = Lazy::new(get_channel);
 
@@ -121,4 +126,34 @@ pub fn get_dbus_system_blocking() -> Result<blocking::Connection, zbus::Error> {
         return Ok(conn.clone());
     }
     blocking::Connection::system()
+}
+
+fn dbus_session_init() -> Arc<Mutex<Option<Connection>>> {
+    Arc::new(Mutex::new(None))
+}
+
+fn dbus_session_blocking_init() -> Option<blocking::Connection> {
+    blocking::Connection::session().ok()
+}
+
+/// Return or create a shared connection to the DBus session bus
+pub async fn get_dbus_session() -> Result<Connection, zbus::Error> {
+    let mut conn = DBUS_SESSION.lock().await;
+    if conn.is_some() {
+        let conn_clone = conn.as_ref().unwrap().clone();
+        Ok(conn_clone)
+    } else {
+        let new_conn = Connection::session().await?;
+        let conn_clone = new_conn.clone();
+        *conn = Some(new_conn);
+        Ok(conn_clone)
+    }
+}
+
+/// Return or create a shared blocking connection to the DBus session bus
+pub fn get_dbus_session_blocking() -> Result<blocking::Connection, zbus::Error> {
+    if let Some(conn) = DBUS_SESSION_BLOCKING.as_ref() {
+        return Ok(conn.clone());
+    }
+    blocking::Connection::session()
 }

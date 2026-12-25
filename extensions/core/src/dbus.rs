@@ -2,6 +2,7 @@ use godot::prelude::*;
 use zvariant::NoneValue;
 
 pub mod bluez;
+pub mod gamescope;
 pub mod inputplumber;
 pub mod networkmanager;
 pub mod powerstation;

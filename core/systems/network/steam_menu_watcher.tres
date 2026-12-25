@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="SteamMenuWatcher" format=3]
+
+[ext_resource type="Script" path="res://core/systems/network/steam_menu_watcher.gd" id="1_tryyf"]
+
+[resource]
+script = ExtResource("1_tryyf")

@@ -63,8 +63,8 @@ nav:
   - ./GamepadDevice.md
   - ./GamepadMapper.md
   - ./Gamescope.md
+  - ./GamescopeDBusXWayland.md
   - ./GamescopeInstance.md
-  - ./GamescopeXWayland.md
   - ./GitHubClient.md
   - ./Gpu.md
   - ./GpuCard.md
@@ -202,6 +202,7 @@ nav:
   - ./StateWatcher.md
   - ./StatesWatcher.md
   - ./StatusPanel.md
+  - ./SteamMenuWatcher.md
   - ./SteamRemovableMediaManager.md
   - ./Store.md
   - ./StoreItem.md

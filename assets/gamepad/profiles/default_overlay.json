@@ -57,6 +57,42 @@
 			]
 		},
 		{
+			"name": "QuickAccess",
+			"source_event": {
+				"gamepad": {
+					"button": "QuickAccess"
+				}
+			},
+			"target_events": [
+				{
+					"gamepad": {
+						"button": "QuickAccess"
+				}
+			},
+				{
+					"dbus": "ui_quick"
+				}
+			]
+		},
+		{
+			"name": "Guide",
+			"source_event": {
+				"gamepad": {
+					"button": "Guide"
+				}
+			},
+			"target_events": [
+				{
+					"gamepad": {
+						"button": "Guide"
+				}
+			},
+				{
+					"dbus": "ui_guide"
+				}
+			]
+		},
+		{
 			"name": "QuickAccess2",
 			"source_event": {
 				"gamepad": {
