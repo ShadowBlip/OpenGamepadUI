@@ -41,10 +41,17 @@ var _popup_windows: Array[int] = []
 var _background: Array[int] = []
 var _needs_rescan := false
 
-# Set when a rescan drives classification, so windows on screen with no popup
-# page visible are marked background. Mid-session polls never mark: a popup
-# caught mid-animation can read not-visible and must not be dismissed.
-var _classify_marks := false
+# Armed when presence fires and retired when a classification resolves, so
+# an unclassified crossing blocks only until DevTools answers. A wedged view
+# flapping hidden-to-large without ever showing a popup page gets dismissed
+# into background and stops blocking the quick bar.
+var _classify_pending := false
+
+
+## True while opening anything would risk two popups at once: a classified
+## popup is up, or an uncategorized crossing is still awaiting its answer.
+func blocks_open() -> bool:
+	return popup_on_screen and (current_state != NONE or _classify_pending)
 
 
 func process(_delta: float) -> void:
@@ -140,7 +147,7 @@ func _rescan() -> bool:
 		popup_present.emit()
 
 	if on_screen:
-		_classify_marks = true
+		_classify_pending = true
 		poll_now.call_deferred()
 	elif current_state != NONE:
 		_set_observed(NONE)
@@ -190,7 +197,8 @@ func _on_window_child_created(parent: int, child: int) -> void:
 
 	if _is_on_screen(child) and not popup_on_screen:
 		popup_on_screen = true
-		logger.info("Firing popup_present (child window {0})".format([child]))
+		_classify_pending = true
+		logger.info("Firing popup_present (child window {0}); arming classify pending".format([child]))
 		popup_present.emit()
 		poll_now.call_deferred()
 
@@ -222,7 +230,8 @@ func _on_window_property_updated(window_id: int, property: String) -> void:
 
 	if on_screen and not window_id in _background and not popup_on_screen:
 		popup_on_screen = true
-		logger.info("Firing popup_present (geometry, window {0})".format([window_id]))
+		_classify_pending = true
+		logger.info("Firing popup_present (geometry, window {0}); arming classify pending".format([window_id]))
 		popup_present.emit()
 
 	_settle_window(window_id)
@@ -293,10 +302,8 @@ func poll_now() -> void:
 	var qam_visible := await _page_visible("QuickAccess")
 	var menu_visible := false if qam_visible else await _page_visible("MainMenu")
 	var state := QUICK_ACCESS if qam_visible else (MAIN_MENU if menu_visible else NONE)
-	var marks := _classify_marks
-	_classify_marks = false
-	logger.info("Popup classify: QuickAccess visible {0}, MainMenu visible {1} -> {2}, marks {3}".format(
-		[qam_visible, menu_visible, state, marks]))
+	logger.info("Popup classify: QuickAccess visible {0}, MainMenu visible {1} -> {2}".format(
+		[qam_visible, menu_visible, state]))
 	_polling = false
 
 	# DevTools visibility flickers while a popup is open and can read hidden
@@ -306,9 +313,13 @@ func poll_now() -> void:
 		logger.info("Judgment: classify=none but popup on screen; keeping {0}".format([current_state]))
 		return
 
-	# Only a scan may dismiss on-screen windows as background: a popup caught
-	# mid-animation can read not-visible and must not be mistaken for a view.
-	if state == NONE and marks:
+	var was_blocking := blocks_open()
+
+	# An on-screen window with no popup page visible is a persistent view, not
+	# an animation lag: DevTools answers after the slide lands. Dismissing it
+	# here is what keeps a wedged flapping view from blocking forever. A slow
+	# popup still blocks through the stack once its page reports visible.
+	if state == NONE:
 		for window in _popup_windows:
 			if _is_on_screen(window) and not window in _background:
 				_background.append(window)
@@ -316,7 +327,11 @@ func poll_now() -> void:
 					[window, _xwayland.get_window_size(window)]))
 
 	popup_on_screen = _any_candidate_on_screen()
-	logger.info("Presence after classify: {0}".format([popup_on_screen]))
+	_classify_pending = false
+	logger.info("Retired classify pending; presence after classify: {0}".format([popup_on_screen]))
+	if was_blocking and not blocks_open():
+		logger.info("Blocking lifted with no popup left; emitting cleared")
+		cleared.emit()
 	_set_observed(state)
 
 

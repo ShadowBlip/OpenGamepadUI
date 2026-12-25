@@ -358,9 +358,12 @@ func _blocked() -> bool:
 		logger.info("Blocked: Steam popup open is in flight")
 		return true
 
-	# A Steam window is on screen before its type is classified and pushed.
-	if steam_menu_watcher != null and steam_menu_watcher.popup_on_screen:
-		logger.info("Blocked: unclassified Steam popup on screen")
+	# A Steam window is on screen before its type is classified and pushed, or
+	# a classified popup is up. A background view that DevTools dismissed does
+	# not block, so a wedged flapping window cannot starve the quick bar.
+	if steam_menu_watcher != null and steam_menu_watcher.blocks_open():
+		logger.info("Blocked: Steam popup on screen (state {0}, pending {1})".format(
+			[steam_menu_watcher.current_state, steam_menu_watcher._classify_pending]))
 		return true
 
 	var xwayland := _primary_xwayland()
