@@ -496,10 +496,15 @@ func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
 		_send_chord(["Gamepad:Button:QuickAccess"])
 
 
-## True while one of our own popups is on the stack.
+## True while one of our own popups is what's actually shown. Membership is
+## not enough: after a cover-hide our bar sits on the stack without being
+## visible, and treating that as open would close every Steam popup the moment
+## it opens.
 func _ours_open() -> bool:
+	var current := popup_state_machine.current_state()
 	for state in _our_popup_states:
-		if popup_state_machine.has_state(state):
+		if current == state:
+			logger.info("Judgment ours_open=true: current popup is {0}".format([current]))
 			return true
 	return false
 
