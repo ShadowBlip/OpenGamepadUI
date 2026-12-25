@@ -440,6 +440,29 @@ func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
 		logger.info("Steam popup became observable; clearing in-flight marker")
 	_steam_open_pending = false
 
+	# A Steam popup that appears while one of ours is open came from a leaked
+	# press, not a chosen one. Ours must not be silently covered: close Steam's
+	# with its own button right away.
+	if steam_menu_watcher == null or steam_menu_watcher.current_state == SteamMenuWatcher.NONE:
+		return
+	if not _ours_open():
+		return
+
+	logger.info("Steam popup {0} appeared over our open popup; closing it with its own button".format(
+		[steam_menu_watcher.current_state]))
+	if steam_menu_watcher.current_state == SteamMenuWatcher.MAIN_MENU:
+		_send_chord(["Gamepad:Button:Guide"])
+	else:
+		_send_chord(["Gamepad:Button:QuickAccess"])
+
+
+## True while one of our own popups is on the stack.
+func _ours_open() -> bool:
+	for state in _our_popup_states:
+		if popup_state_machine.has_state(state):
+			return true
+	return false
+
 
 ## Runs the queued action as soon as both popups can coexist.
 func _recheck(_a: Variant = null, _b: Variant = null) -> void:
