@@ -112,7 +112,7 @@ func _rescan() -> bool:
 	for window in _steam_windows:
 		for child in _xwayland.get_window_children(window):
 			_watch_window(child)
-			_popup_windows.append(child)
+			_track_popup_slot(child)
 
 	# A popup may already be on screen while we are connecting, or when the
 	# daemon or Steam restart under us. Classify it so the stack gets populated.
@@ -123,7 +123,7 @@ func _rescan() -> bool:
 			on_screen = true
 			break
 
-	logger.info("Rescan: steam windows {0}, popup windows {1}, on_screen {2}".format([_steam_windows, _popup_windows, on_screen]))
+	logger.info("Rescan: steam windows " + str(_steam_windows) + ", popup slots " + str(_popup_windows) + ", on_screen " + str(on_screen))
 	if on_screen and not popup_on_screen:
 		popup_present.emit()
 
@@ -134,6 +134,20 @@ func _rescan() -> bool:
 		_set_observed(NONE)
 
 	return true
+
+## Popup windows live at 1x1 while hidden and cross upward when opened. Web-
+## helper views park at large sizes off screen and must never be mistaken for
+## popups, so only windows observed at 1x1 become tracked popup slots.
+func _track_popup_slot(window_id: int) -> void:
+	if window_id <= 0 or window_id in _popup_windows:
+		return
+	if _is_on_screen(window_id):
+		logger.info("Ignoring window {0} as popup slot: parked size is {1}".format([window_id, _xwayland.get_window_size(window_id)]))
+		return
+
+	_popup_windows.append(window_id)
+	logger.info("Tracking popup slot window {0} (parked at 1x1)".format([window_id]))
+
 
 func _watch_window(window_id: int) -> void:
 	if window_id <= 0 or window_id in _watched_windows:
@@ -159,27 +173,23 @@ func _on_window_created(window_id: int) -> void:
 ## them so their geometry changes drive presence and state. The window can
 ## grow before our watch lands, so its geometry is checked immediately too.
 func _on_window_child_created(parent: int, child: int) -> void:
-	logger.info("Steam child window created: {0} under {1}, on_screen {2}".format([child, parent, _is_on_screen(child)]))
+	logger.info("Steam child window created: {0} under {1}".format([child, parent]))
 	_watch_window(child)
-	if child not in _popup_windows:
-		_popup_windows.append(child)
-
-	if _is_on_screen(child):
-		if not popup_on_screen:
-			popup_on_screen = true
-			logger.info("Firing popup_present (child window {0})".format([child]))
-			popup_present.emit()
-		poll_now.call_deferred()
+	_track_popup_slot(child)
 
 
 func _on_window_property_updated(window_id: int, property: String) -> void:
 	if property != "Geometry":
 		return
 
+	var size := _xwayland.get_window_size(window_id)
+	if not window_id in _popup_windows and size.x <= 1 and size.y <= 1:
+		_track_popup_slot(window_id)
+
 	var is_popup := window_id in _popup_windows
-	var on_screen := is_popup and _is_on_screen(window_id)
-	logger.info("Geometry changed: window {0} size {1}, popup {2}, on_screen {3}".format(
-		[window_id, _xwayland.get_window_size(window_id), is_popup, on_screen]))
+	var on_screen := is_popup and size.x > 1 and size.y > 1
+	logger.info("Geometry changed: window {0} size {1}, popup slot {2}, on_screen {3}".format(
+		[window_id, size, is_popup, on_screen]))
 
 	if on_screen and not popup_on_screen:
 		popup_on_screen = true
@@ -240,6 +250,12 @@ func poll_now() -> void:
 	var state := QUICK_ACCESS if qam_visible else (MAIN_MENU if menu_visible else NONE)
 	logger.info("Popup classify: QuickAccess visible {0}, MainMenu visible {1} -> {2}".format([qam_visible, menu_visible, state]))
 	_polling = false
+	# DevTools visibility flickers while a popup is open, sometimes reading
+	# hidden between frames. Geometry is the truth for presence, so never
+	# downgrade to none while something is still on screen.
+	if state == NONE and popup_on_screen:
+		logger.info("Judgment: classify=none but popup on screen; keeping {0}".format([current_state]))
+		return
 	_set_observed(state)
 
 

@@ -166,6 +166,7 @@ func _setup_overlay_mode(args: PackedStringArray) -> void:
 
 	# Whenever an popup state is pushed, update the global state
 	var on_popup_state_changed := func(_from: State, to: State):
+		logger.info("Popup stack changed: {0} -> {1}".format([_from, to]))
 		if to:
 			state_machine.push_state(popup_state)
 		else:

@@ -329,6 +329,7 @@ func _quick_bar_input(event: InputEvent) -> void:
 	var steam_state := "none" if steam_menu_watcher == null else steam_menu_watcher.current_state
 	logger.info("Quick bar press: stack={0}, steam_state={1}".format([state, steam_state]))
 	if state == quick_bar_state:
+		logger.info("Quick bar open; popping it closed")
 		popup_state_machine.pop_state()
 		return
 
@@ -449,6 +450,7 @@ func _recheck(_a: Variant = null, _b: Variant = null) -> void:
 
 
 func _push_quick_bar(state: State) -> void:
+	logger.info("Pushing quick bar over state {0}".format([state]))
 	if state in [main_menu_state, in_game_menu_state]:
 		popup_state_machine.replace_state(quick_bar_state)
 	else:
@@ -577,5 +579,6 @@ func _on_dbus_input_event(event: String, value: float, dbus_path: String) -> voi
 
 # Closes all windows until we return to the base_state
 func _close_focused_window() -> void:
+	logger.info("Closing all popup and menu states (stack was {0})".format([popup_state_machine.current_state()]))
 	popup_state_machine.clear_states()
 	menu_state_machine.clear_states()
