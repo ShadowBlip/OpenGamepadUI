@@ -318,6 +318,13 @@ func _guide_input(event: InputEvent) -> void:
 	# Only act on release events
 	if event.is_pressed():
 		logger.debug("Guide pressed. Waiting for additional events.")
+		# A wedge can swallow the release of a guide combo and leave the action
+		# pressed forever; every guide release then ends at the guide-action check
+		# below and the quick bar never opens. On a fresh press edge a stuck value
+		# can only come from a lost release, so clear it here.
+		if Input.is_action_pressed("ogui_guide_action"):
+			logger.warn("Guide action stuck from a lost release; clearing it")
+			Input.action_release("ogui_guide_action")
 		# Set the gamepad profile to the global default so we can capture button events.
 		# This ensures that we use the global profile and not the game's input profile for
 		# processing guide button combos and navigating the menu.
