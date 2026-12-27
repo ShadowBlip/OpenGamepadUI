@@ -63,8 +63,8 @@ nav:
   - ./GamepadDevice.md
   - ./GamepadMapper.md
   - ./Gamescope.md
+  - ./GamescopeDBusXWayland.md
   - ./GamescopeInstance.md
-  - ./GamescopeXWayland.md
   - ./GitHubClient.md
   - ./Gpu.md
   - ./GpuCard.md
