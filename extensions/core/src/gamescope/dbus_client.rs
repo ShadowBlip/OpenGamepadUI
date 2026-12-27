@@ -70,6 +70,10 @@ enum Signal {
         window_id: u32,
         property: String,
     },
+    WindowChildCreated {
+        parent: u32,
+        child: u32,
+    },
     PropertyChanged {
         property: String,
     },
@@ -191,6 +195,11 @@ impl GamescopeDBusXWayland {
 
     #[signal]
     fn baselayer_app_updated(from: u32, to: u32);
+
+    /// The daemon restarted: window subscriptions are gone and consumers must
+    /// re-scan and re-watch everything they track.
+    #[signal]
+    fn reconnected();
 
     /// Create a new [GamescopeDBusXWayland] for the display with the given
     /// name (e.g. ":0"). The name is resolved against the
@@ -1281,6 +1290,9 @@ impl GamescopeDBusXWayland {
             Signal::Reconnected => {
                 log::debug!("gamescope-dbus connection re-established");
                 self.reconnect();
+                // The new daemon has no window subscriptions of its own, so
+                // consumers must re-scan and re-watch everything they track.
+                self.base_mut().emit_signal("reconnected", &[]);
             }
             Signal::WindowCreated { window_id } => {
                 self.base_mut()
@@ -1297,6 +1309,12 @@ impl GamescopeDBusXWayland {
                 self.base_mut().emit_signal(
                     "window_property_updated",
                     &[window_id.to_variant(), property.to_godot().to_variant()],
+                );
+            }
+            Signal::WindowChildCreated { parent, child } => {
+                self.base_mut().emit_signal(
+                    "window_child_created",
+                    &[parent.to_variant(), child.to_variant()],
                 );
             }
             Signal::PropertyChanged { property } => match property.as_str() {
@@ -1521,6 +1539,24 @@ async fn run(tx: Sender<Signal>, name: String) -> Result<(), RunError> {
         }
     });
 
+    let signals_tx = tx.clone();
+    let mut child_created = xwayland.receive_window_child_created().await?;
+    RUNTIME.spawn(async move {
+        while let Some(event) = child_created.next().await {
+            let Ok(args) = event.args() else {
+                continue;
+            };
+            let signal = Signal::WindowChildCreated {
+                parent: args.parent,
+                child: args.child,
+            };
+            if signals_tx.send(signal).is_err() {
+                break;
+            }
+        }
+    });
+
+    let signals_tx = tx.clone();
     // The Primary interface is only published on the primary display
     if !xwayland.primary().await.unwrap_or_default() {
         return Ok(());

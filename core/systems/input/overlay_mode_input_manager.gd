@@ -14,32 +14,18 @@ class_name OverlayInputManager
 var menu_state_machine := preload("res://assets/state/state_machines/menu_state_machine.tres") as StateMachine
 var base_state = preload("res://assets/state/states/in_game.tres") as State
 var steam_menu_watcher := load("res://core/systems/network/steam_menu_watcher.tres") as SteamMenuWatcher
-# Steam popups and our own popups must never be visible at the same time. A
-# press that would break that goes into one queue slot and runs from
-# _recheck() as soon as _blocked() says the screen is clear again.
+# One queue slot holds a press that would overlap Steam's popup with ours.
 var _queued_action := ""            # "quick_bar", or a Steam chord capability
-var _queued_since_ms := 0           # when the queue armed, 0 when empty
 
-# Give the close-one-popup dance this long before opening anyway. A real
-# popup closes in a few hundred ms; past a second the block is stale and
-# starving the quick bar is worse than briefly overlapping it.
-const QUEUE_TIMEOUT_MS := 1000
-const VERIFY_CLOSE_MS := 500
-var _close_chord_sent := false      # the armed queue slot already fired its one close chord
+# Best effort attempt to close any open Steam windows. Tries twice before opening our quick bar.
+const MAX_CLOSE_ATTEMPTS := 2
+var _attempts := 0
 
-# A chord we forwarded opens a Steam popup before its first geometry event
-# exists. This covers that gap so a quick bar press cannot land on a popup
-# that is about to open.
-# shortcut: if Steam ever ignores a forwarded chord outright, the quick bar
-# stays queued until some later popup state change; upgrade if observed.
+# Covers the gap between a forwarded chord and the popup's first geometry event.
 var _steam_open_pending := false
 var _xwayland_primary: GamescopeDBusXWayland
 
-# Our own popups need the pad hostage; Steam's observed popups need it free.
-# A wedge can freeze the signals that set intercept mode, so the desired mode
-# is re-derived from the stack every frame and healed when it drifts. Our
-# menus live on three machines: quick bar on the popup stack, settings on the
-# global one, gamepad and library settings on the menu stack.
+# Our menus live on three machines: popup stack, global, and menu stack.
 var _our_popup_states: Array[State] = [
 	preload("res://assets/state/states/quick_bar_menu.tres") as State,
 	preload("res://assets/state/states/settings.tres") as State,
@@ -57,6 +43,7 @@ func _ready() -> void:
 	steam_menu_watcher.popup_present.connect(_on_steam_evidence)
 	steam_menu_watcher.state_changed.connect(_recheck)
 	steam_menu_watcher.cleared.connect(_recheck)
+	steam_menu_watcher.hung_changed.connect(_recheck)
 	steam_menu_watcher.popup_present.connect(_recheck)
 	popup_state_machine.emptied.connect(_recheck)
 	_primary_xwayland()
@@ -64,7 +51,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	steam_menu_watcher.process(delta)
-	_check_queue_timeout()
 	_heal_intercept_mode()
 
 
@@ -81,13 +67,13 @@ func get_default_global_profile_path() -> String:
 	return "user://data/gamepad/profiles/global_default_overlay.json"
 
 
-## Hold an action until the screen is clear, then drain it from _recheck or
-## the timeout in _process.
 func _queue_action(action: String) -> void:
 	logger.info("Arming queue: {0} queued behind current state".format([action]))
+
+	# A press about to be held re-queries the popup, so a missed signal cannot hold it.
+	steam_menu_watcher.poll_now.call_deferred()
+
 	_queued_action = action
-	_queued_since_ms = Time.get_ticks_msec()
-	_close_chord_sent = false
 	_recheck()
 
 
@@ -322,10 +308,7 @@ func _guide_input(event: InputEvent) -> void:
 	# Only act on release events
 	if event.is_pressed():
 		logger.debug("Guide pressed. Waiting for additional events.")
-		# A wedge can swallow the release of a guide combo and leave the action
-		# pressed forever; every guide release then ends at the guide-action check
-		# below and the quick bar never opens. On a fresh press edge a stuck value
-		# can only come from a lost release, so clear it here.
+		# A hung Steam can swallow a combo release and leave the action stuck.
 		if Input.is_action_pressed("ogui_guide_action"):
 			logger.warn("Guide action stuck from a lost release; clearing it")
 			Input.action_release("ogui_guide_action")
@@ -354,41 +337,9 @@ func _guide_input(event: InputEvent) -> void:
 	_send_chord(["Gamepad:Button:Guide"])
 
 
-## Handle quick bar menu events to open the quick bar menu
-## A queued action that cannot drain within QUEUE_TIMEOUT_MS runs anyway.
-## Without this a stale block (wedged Steam, missed cleared) starves the
-## quick bar forever. The log names every blocker var so the trace shows why.
-func _check_queue_timeout() -> void:
-	if _queued_action.is_empty():
-		return
-
-	var waited := Time.get_ticks_msec() - _queued_since_ms
-	if waited < QUEUE_TIMEOUT_MS:
-		return
-
-	logger.info("Queue timed out after {0} ms; running queued action anyway. blockers: stack={1} in_flight={2} steam_state={3} popup_on_screen={4} pending_classify={5}".format(
-		[waited, popup_state_machine.current_state(), _steam_open_pending,
-			steam_menu_watcher.current_state if steam_menu_watcher != null else "none",
-			steam_menu_watcher.popup_on_screen if steam_menu_watcher != null else false,
-			steam_menu_watcher.blocks_open() if steam_menu_watcher != null else false]))
-
-	var action := _queued_action
-	_queued_action = ""
-	_queued_since_ms = 0
-	if action == "quick_bar":
-		# The close chord can echo inside Steam without ever clearing the
-		# popup, so the quick bar must still come up eventually. The wait for
-		# a real cleared edge is best-effort, and forcing through on timeout
-		# is what keeps the quick bar reachable against a stuck popup.
-		_push_quick_bar(popup_state_machine.current_state())
-	else:
-		_steam_open_pending = true
-		_send_chord(PackedStringArray([action]))
 
 
-## Keep intercept mode equal to what the stack actually shows. Without this a
-## stale ALL with nothing on screen swallows the pad until a replug resets the
-## device, which is exactly what a stalled wedge state machine produces.
+## Keep intercept mode matched to the stack, so a stale ALL cannot swallow the pad.
 func _heal_intercept_mode() -> void:
 	var want_all := _ours_open()
 
@@ -415,9 +366,13 @@ func _quick_bar_input(event: InputEvent) -> void:
 		popup_state_machine.pop_state()
 		return
 
-	# Anything on screen, ours or Steam's, serializes through the queue.
-	# _recheck fires Steam's close chord the moment the queue arms, the quick
-	# bar opens as soon as the watcher sees the popup gone.
+	# Opening the bar over a flap shows both menus at once.
+	# A chord at a popup behind our own menu echoes onto our focused widgets.
+	if _ours_open():
+		logger.info("Our own menu is open; opening the quick bar straight over it")
+		_push_quick_bar(state)
+		return
+
 	if _blocked():
 		_queue_action("quick_bar")
 		return
@@ -426,17 +381,13 @@ func _quick_bar_input(event: InputEvent) -> void:
 	_push_quick_bar(state)
 
 
-## True while something is on screen or on its way, so opening or forwarding
-## anything would risk both popups showing at once. Steam popups are observed
-## states on the same stack, so a non-empty stack covers both sides.
+## True while opening anything now would risk both popups at once.
 func _blocked() -> bool:
 	if popup_state_machine.current_state() != null:
 		logger.debug("Blocked: popup stack holds {0}".format([popup_state_machine.current_state()]))
 		return true
 
-	# A chord or button opens a Steam popup that is not observable yet. The
-	# marker only blocks while the watcher actually sees something; a forwarded
-	# chord into a wedged Steam would otherwise lock the quick bar forever.
+	# The marker blocks only while the watcher sees something, so it cannot stick.
 	if _steam_open_pending:
 		if steam_menu_watcher != null and not steam_menu_watcher.blocks_open():
 			logger.info("Retiring stale in-flight marker: watcher shows nothing on screen")
@@ -445,9 +396,6 @@ func _blocked() -> bool:
 			logger.debug("Blocked: Steam popup open is in flight")
 			return true
 
-	# A Steam window is on screen before its type is classified and pushed, or
-	# a classified popup is up. A background view that DevTools dismissed does
-	# not block, so a wedged flapping window cannot starve the quick bar.
 	if steam_menu_watcher != null and steam_menu_watcher.blocks_open():
 		logger.debug("Blocked: Steam popup on screen (state {0}, pending {1})".format(
 			[steam_menu_watcher.current_state, steam_menu_watcher.classify_pending]))
@@ -465,8 +413,6 @@ func _blocked() -> bool:
 	return false
 
 
-## True when forwarding this chord closes the Steam popup that's currently
-## open. That close must never queue behind the very popup it closes.
 func _closes_open_popup(capability: String) -> bool:
 	if steam_menu_watcher == null:
 		return false
@@ -484,26 +430,14 @@ func _closes_open_popup(capability: String) -> bool:
 	return false
 
 
-## A Steam popup we opened is now observable, so the in-flight marker is no
-## longer needed; presence and the stack cover it from here on.
 func _on_steam_evidence(_a: Variant = null, _b: Variant = null) -> void:
 	if _steam_open_pending:
 		logger.info("Steam popup became observable; clearing in-flight marker")
 	_steam_open_pending = false
 
-	# A popup we cannot attribute to one of our own chords is observed only.
-	# The watcher still publishes it on the shared stack, so mutual exclusion
-	# holds, but no chord answers it here: a close chord into an unattributed
-	# popup arrives as the wrong-pairing switch whenever Steam actually has
-	# the other menu up, which manufactures the next popup and re-arms this
-	# path. Chords belong to armed one-shots, not to every classification.
+	# A popup we did not cause is observed, never answered.
 
 
-## Closes the given Steam popup with its own toggle button. Exactly one chord
-## is allowed per armed queue slot, gated by the caller: a classification flap
-## alternates the popup name on every flip, so dedup by name lets one press
-## fire a chord per flip, and each mismatched chord switches menus instead of
-## closing.
 func _close_steam_popup(state: String) -> void:
 	logger.info("Closing Steam popup {0} with its own button".format([state]))
 	if state == SteamMenuWatcher.MAIN_MENU:
@@ -511,21 +445,7 @@ func _close_steam_popup(state: String) -> void:
 	else:
 		_send_chord(["Gamepad:Button:QuickAccess"])
 
-	# Steam hides the popup without emitting any window event, so presence
-	# would stay stale and the next press would fire a fresh close chord into a
-	# clear screen and reopen the popup. Verify the close with a forced classify
-	# once the slide animation lands.
-	var tree := get_tree()
-	if tree != null and steam_menu_watcher != null:
-		var timer := tree.create_timer(VERIFY_CLOSE_MS / 1000.0)
-		timer.timeout.connect(steam_menu_watcher.poll_now)
 
-
-## True while one of our own popups sits on the stack. Our menus live on
-## three machines, the quick bar on the popup stack, settings on the global
-## one, and gamepad and library settings on the menu stack. A classified Steam
-## popup plus one of ours means we are covered: the Steam state was pushed on
-## top of our bar, which only happens when it appeared over an open quick bar.
 func _ours_open() -> bool:
 	return popup_state_machine.has_any_state(_our_popup_states) \
 			or state_machine.has_any_state(_our_popup_states) \
@@ -533,36 +453,42 @@ func _ours_open() -> bool:
 
 
 ## Runs the queued action as soon as both popups can coexist.
+## Waits for the DevTools round trip to answer the chord, then lets the press decide its next move.
+func _resolve_after_chord() -> void:
+	await steam_menu_watcher.poll_now()
+	_recheck()
+
+
 func _recheck(_a: Variant = null, _b: Variant = null) -> void:
 	if _queued_action.is_empty():
 		return
 
 	var popup := "" if steam_menu_watcher == null else steam_menu_watcher.current_state
-	logger.debug("Recheck: queued={0} steam_state={1} close_chord_sent={2}".format([_queued_action, popup, _close_chord_sent]))
+	logger.debug("Recheck: queued={0} steam_state={1} close_attempts={2}".format([_queued_action, popup, _attempts]))
 
 	if _queued_action == "quick_bar":
-		# One close chord per armed press. The chord can land as a switch when
-		# Steam has the other menu up, and firing again on each flip of the
-		# classification is what turns one press into a chord storm.
-		if popup != SteamMenuWatcher.NONE and not _close_chord_sent:
-			logger.info("Quick bar stays queued behind Steam popup {0}".format([popup]))
-			input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_PASS)
-			_close_chord_sent = true
-			_close_steam_popup(popup)
-			return
-
-		# The quick bar can already be in the stack below a Steam popup that
-		# opened on its own; there is nothing left to open in that case.
+		# The quick bar may already sit below a Steam popup, so nothing needs opening.
 		if popup_state_machine.has_state(quick_bar_state):
 			logger.info("Quick bar already in the stack below a Steam popup; dropping the queue")
 			_queued_action = ""
+			_attempts = 0
 			return
 
-		if _blocked():
+		if popup != SteamMenuWatcher.NONE and not steam_menu_watcher.hung and _attempts < MAX_CLOSE_ATTEMPTS:
+			_attempts += 1
+			logger.info("Close attempt {0} for Steam popup {1}".format([_attempts, popup]))
+			input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_PASS)
+			_close_steam_popup(popup)
+			_resolve_after_chord()
 			return
 
-		logger.info("Steam clear; opening the queued quick bar")
+		if popup == SteamMenuWatcher.NONE and _blocked():
+			# Steam shows a popup that is not classified yet, the poll above resolves it.
+			return
+
+		logger.info("Opening the queued quick bar; popup was {0} after {1} close attempts".format([popup, _attempts]))
 		_queued_action = ""
+		_attempts = 0
 		_push_quick_bar(popup_state_machine.current_state())
 		return
 
@@ -571,6 +497,7 @@ func _recheck(_a: Variant = null, _b: Variant = null) -> void:
 
 	var capability := _queued_action
 	_queued_action = ""
+	_attempts = 0
 	_steam_open_pending = true
 	logger.info("Forwarding queued capability {0}; Steam popup open is in flight".format([capability]))
 	_send_chord(PackedStringArray([capability]))
@@ -589,8 +516,7 @@ func _primary_xwayland() -> GamescopeDBusXWayland:
 		var gamescope := load("res://core/systems/gamescope/gamescope.tres") as GamescopeInstance
 		_xwayland_primary = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
 		if _xwayland_primary == null:
-			# The daemon may publish its display later, so the signal retries
-			# instead of a poll each frame.
+			# The daemon may publish its display later, so the signal retries.
 			if not gamescope.displays_updated.is_connected(_primary_xwayland):
 				gamescope.displays_updated.connect(_primary_xwayland)
 			return null
@@ -601,7 +527,7 @@ func _primary_xwayland() -> GamescopeDBusXWayland:
 	return _xwayland_primary
 
 
-## Send a capability back to InputPlumber events. Returns true if the capability is supported.
+## Sends a capability back to InputPlumber, true if supported.
 func _send_capability(event: InputEvent) -> void:
 	var capability: String
 
@@ -617,8 +543,7 @@ func _send_capability(event: InputEvent) -> void:
 		capability = "Gamepad:Button:Keyboard"
 	elif event.is_action("ogui_sc_ov"):
 		logger.debug("Trigger Steam Screenshot")
-		_send_chord(["Gamepad:Button:Screenshot"])
-		return
+		capability = "Gamepad:Button:Screenshot"
 
 	# Ignore empty events
 	if capability.is_empty():
@@ -636,6 +561,11 @@ func _send_capability(event: InputEvent) -> void:
 
 ## Send an event chord back to InputPlumber, bypassing translation.
 func _send_chord(capabilities: PackedStringArray) -> void:
+	# A hung Steam never reacts to chords and only echoes them back.
+	if steam_menu_watcher != null and steam_menu_watcher.hung:
+		logger.info("Steam is hung, holding the chord: " + str(capabilities))
+		return
+
 	logger.info("Firing chord to InputPlumber with intercept PASS: " + str(capabilities))
 	for device in input_plumber.get_composite_devices():
 		device.intercept_mode = InputPlumberInstance.INTERCEPT_MODE_PASS

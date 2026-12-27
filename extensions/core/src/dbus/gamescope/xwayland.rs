@@ -16,6 +16,10 @@ pub trait XWayland {
     #[zbus(signal)]
     fn window_property_changed(&self, window: u32, prop: String) -> zbus::Result<()>;
 
+    /// WindowChildCreated signal
+    #[zbus(signal)]
+    fn window_child_created(&self, parent: u32, child: u32) -> zbus::Result<()>;
+
     /// WindowLifecycle signal. `event` is either "Created" or "Destroyed".
     #[zbus(signal)]
     fn window_lifecycle(&self, event: String, window_id: u32, is_primary: bool)
