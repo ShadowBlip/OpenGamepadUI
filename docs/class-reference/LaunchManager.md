@@ -50,6 +50,7 @@ The LaunchManager class is responsible starting and managing the lifecycle of ga
 | void | [stop](./#stop)(app: [RunningApp](../RunningApp)) |
 | [Array](https://docs.godotengine.org/en/stable/classes/class_array.html) | [get_recent_apps](./#get_recent_apps)() |
 | void | [update_recent_apps](./#update_recent_apps)(app: [LibraryLaunchItem](../LibraryLaunchItem)) |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [is_ogui_process](./#is_ogui_process)(pid: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [RunningApp[]](../RunningApp) | [get_running](./#get_running)() |
 | [RunningApp[]](../RunningApp) | [get_running_background](./#get_running_background)() |
 | [RunningApp](../RunningApp) | [get_running_from_window_id](./#get_running_from_window_id)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
@@ -192,13 +193,22 @@ void **update_recent_apps**(app: [LibraryLaunchItem](../LibraryLaunchItem))
 !!! note
     There is currently no description for this method. Please help us by contributing one!
 
+### `is_ogui_process()`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **is_ogui_process**(pid: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
+
+
+Returns a list of currently running apps True when the given pid was started by OpenGamepadUI.
 ### `get_running()`
 
 
 [RunningApp[]](../RunningApp) **get_running**()
 
 
-Returns a list of currently running apps
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
 ### `get_running_background()`
 
 

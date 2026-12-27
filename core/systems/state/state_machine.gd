@@ -233,6 +233,14 @@ func has_state(state: State) -> bool:
 	return false
 
 
+## Returns true if any of the given states exist anywhere in the state stack
+func has_any_state(states: Array[State]) -> bool:
+	for state in states:
+		if _state_stack.find(state) != -1:
+			return true
+	return false
+
+
 func _push_unique(state: State) -> void:
 	var i := _state_stack.find(state)
 	if i >= 0:

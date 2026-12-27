@@ -61,6 +61,7 @@ var _running: Array[RunningApp] = []
 var _running_background: Array[RunningApp] = []
 var _apps_by_pid: Dictionary = {}
 var _apps_by_name: Dictionary = {}
+var _ogui_pids := PackedInt64Array()
 var _data_dir: String = ProjectSettings.get_setting("OpenGamepadUI/data/directory")
 var _persist_path: String = "/".join([_data_dir, "launcher.json"])
 var _persist_data: Dictionary = {"version": 1}
@@ -117,7 +118,7 @@ func _connect_gamescope() -> void:
 		_xwayland_game = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_GAME)
 
 	if _xwayland_ogui == null or _xwayland_primary == null or _xwayland_game == null:
-		# Something is still missing; the signal retries instead of a poll.
+		# Something is still missing, so the signal retries instead of a poll.
 		if not gamescope.displays_updated.is_connected(_connect_gamescope):
 			gamescope.displays_updated.connect(_connect_gamescope)
 
@@ -455,6 +456,11 @@ func update_recent_apps(app: LibraryLaunchItem) -> void:
 
 
 ## Returns a list of currently running apps
+## True when the given pid was started by OpenGamepadUI.
+func is_ogui_process(pid: int) -> bool:
+	return pid in _ogui_pids
+
+
 func get_running() -> Array[RunningApp]:
 	return _running.duplicate()
 
@@ -669,6 +675,10 @@ func check_running() -> void:
 		ogui_id_to_pids[id].push_back(pid)
 	if !ogui_id_to_pids.is_empty():
 		logger.debug("Running processes:", ogui_id_to_pids)
+
+	_ogui_pids.clear()
+	for id in ogui_id_to_pids:
+		_ogui_pids.append_array(ogui_id_to_pids[id])
 
 	# Update our view of running processes and what windows they have
 	_update_pids(all_valid_windows)

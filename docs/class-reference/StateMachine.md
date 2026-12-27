@@ -31,6 +31,7 @@ A [StateMachine](../StateMachine) is responsible for managing an arbitrary numbe
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [stack_length](./#stack_length)() |
 | [State[]](../State) | [stack](./#stack)() |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_state](./#has_state)(state: [State](../State)) |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_any_state](./#has_any_state)(states: [State[]](../State)) |
 
 
 ------------------
@@ -158,3 +159,10 @@ Returns the current state stack
 
 
 Returns true if the given state exists anywhere in the state stack
+### `has_any_state()`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **has_any_state**(states: [State[]](../State))
+
+
+Returns true if any of the given states exist anywhere in the state stack
