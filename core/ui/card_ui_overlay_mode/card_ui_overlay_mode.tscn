@@ -16,6 +16,11 @@
 [ext_resource type="ResourceRegistry" uid="uid://bsr58xihnpn1j" path="res://core/systems/resource/resource_registry.tres" id="9_4si0w"]
 [ext_resource type="PowerStationInstance" uid="uid://c2mmrnh3rcs58" path="res://core/systems/performance/power_station.tres" id="9_nw6s5"]
 [ext_resource type="Script" uid="uid://c8sid1jrpjqlx" path="res://core/systems/network/network_manager.gd" id="10_atypa"]
+[ext_resource type="PackedScene" uid="uid://shvyhrv5sx3v" path="res://core/systems/state/state_watcher.tscn" id="11_viswatcher"]
+[ext_resource type="PackedScene" uid="uid://bw8113ocotx2r" path="res://core/systems/effects/fade_effect.tscn" id="11_visfade"]
+[ext_resource type="Resource" uid="uid://dgbe422crufa4" path="res://assets/state/states/popup.tres" id="11_poptres"]
+[ext_resource type="PackedScene" uid="uid://uljtdvmuol3l" path="res://core/systems/input/focus_group_setter.tscn" id="12_fgsetter"]
+[ext_resource type="Resource" uid="uid://dpc1o781f43ef" path="res://core/ui/card_ui/quick_bar/quick_bar_menu_focus.tres" id="12_qbfocus"]
 
 [node name="CardUIOverlayMode" type="Control" unique_id=1343253893 groups=["main"]]
 layout_mode = 3
@@ -83,6 +88,18 @@ theme_override_constants/margin_bottom = 70
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+
+[node name="TopOfStackWatcher" parent="MenuContent/MenuContainer/QuickBarMenu" instance=ExtResource("11_viswatcher")]
+state = ExtResource("11_poptres")
+
+[node name="FadeEffect" parent="MenuContent/MenuContainer/QuickBarMenu/TopOfStackWatcher" node_paths=PackedStringArray("target") instance=ExtResource("11_visfade")]
+target = NodePath("../..")
+on_signal = "state_entered"
+fade_out_signal = "state_exited"
+
+[node name="FocusGroupSetter" parent="MenuContent/MenuContainer/QuickBarMenu/TopOfStackWatcher" instance=ExtResource("12_fgsetter")]
+stack = ExtResource("12_qbfocus")
+on_signal = "state_entered"
 
 [node name="Dialog" parent="." unique_id=974357493 instance=ExtResource("8_otm5f")]
 unique_name_in_owner = true

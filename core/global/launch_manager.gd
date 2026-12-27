@@ -52,6 +52,8 @@ var PID: int = OS.get_process_id()
 var _xwayland_primary := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
 var _xwayland_ogui := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
 var _xwayland_game := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_GAME)
+var _primary_connected := false
+var _game_connected := false
 var _sandbox := Sandbox.get_sandbox()
 var _current_app: RunningApp
 var _pid_to_windows := {}
@@ -59,6 +61,7 @@ var _running: Array[RunningApp] = []
 var _running_background: Array[RunningApp] = []
 var _apps_by_pid: Dictionary = {}
 var _apps_by_name: Dictionary = {}
+var _ogui_pids := PackedInt64Array()
 var _data_dir: String = ProjectSettings.get_setting("OpenGamepadUI/data/directory")
 var _persist_path: String = "/".join([_data_dir, "launcher.json"])
 var _persist_data: Dictionary = {"version": 1}
@@ -72,14 +75,62 @@ var _input_manager: InputManager
 func _init() -> void:
 	_load_persist_data()
 
+	_connect_gamescope()
+
+	# Whenever the in-game state is entered, set the gamepad profile
+	var on_game_state_entered := func(_from: State):
+		if _current_app:
+			set_app_gamepad_profile(_current_app)
+
+		# If we don't want LaunchManager to manage overlay (I.E. overlay mode), return false always.
+		if not should_manage_overlay:
+			return
+
+		if _xwayland_ogui:
+			logger.debug("Enabling STEAM_OVERLAY atom")
+			_xwayland_ogui.set_overlay(_ogui_window_id, 1)
+
+	var on_game_state_exited := func(_to: State):
+		# Set the gamepad profile to the global profile
+		set_gamepad_profile("")
+
+		# If we don't want LaunchManager to manage overlay (I.E. overlay mode), return false always.
+		if not should_manage_overlay:
+			return
+
+		if _xwayland_ogui:
+			logger.debug("Keeping STEAM_OVERLAY atom enabled")
+			_xwayland_ogui.set_overlay(_ogui_window_id, 1)
+
+	in_game_state.state_entered.connect(on_game_state_entered)
+	in_game_state.state_exited.connect(on_game_state_exited)
+
+
+## Gamescope may appear after this resource is loaded, so keep re-fetching
+## the XWayland instances until they are found, then connect the signals that
+## were skipped at load. Safe to call repeatedly.
+func _connect_gamescope() -> void:
+	if _xwayland_ogui == null:
+		_xwayland_ogui = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
+	if _xwayland_primary == null:
+		_xwayland_primary = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
+	if _xwayland_game == null:
+		_xwayland_game = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_GAME)
+
+	if _xwayland_ogui == null or _xwayland_primary == null or _xwayland_game == null:
+		# Something is still missing, so the signal retries instead of a poll.
+		if not gamescope.displays_updated.is_connected(_connect_gamescope):
+			gamescope.displays_updated.connect(_connect_gamescope)
+
 	# Get the window ID of OpenGamepadUI
-	if _xwayland_ogui:
+	if _xwayland_ogui and _ogui_window_id <= 0:
 		var ogui_windows := _xwayland_ogui.get_windows_for_pid(PID)
 		if not ogui_windows.is_empty():
 			_ogui_window_id = ogui_windows[0]
 
 	# Listen for signals from the primary Gamescope XWayland
-	if _xwayland_primary:
+	if _xwayland_primary and not _primary_connected:
+		_primary_connected = true
 		# Debug print when the focused window changes
 		var on_focus_changed := func(from: int, to: int):
 			if from == to:
@@ -138,40 +189,15 @@ func _init() -> void:
 		_xwayland_primary.focusable_windows_updated.connect(on_focusable_windows_changed)
 
 	# Listen for signals from the secondary Gamescope XWayland
-	if _xwayland_game:
+	if _xwayland_game and not _game_connected:
+		_game_connected = true
 		# Listen for window created/destroyed events
 		var on_window_created := func(window_id: int):
 			logger.debug("Window created:", window_id)
 			self.check_running.call_deferred()
 		_xwayland_game.window_created.connect(on_window_created)
 
-	# Whenever the in-game state is entered, set the gamepad profile
-	var on_game_state_entered := func(_from: State):
-		if _current_app:
-			set_app_gamepad_profile(_current_app)
 
-		# If we don't want LaunchManager to manage overlay (I.E. overlay mode), return false always.
-		if not should_manage_overlay:
-			return
-
-		if _xwayland_ogui:
-			logger.debug("Enabling STEAM_OVERLAY atom")
-			_xwayland_ogui.set_overlay(_ogui_window_id, 1)
-
-	var on_game_state_exited := func(_to: State):
-		# Set the gamepad profile to the global profile
-		set_gamepad_profile("")
-
-		# If we don't want LaunchManager to manage overlay (I.E. overlay mode), return false always.
-		if not should_manage_overlay:
-			return
-
-		if _xwayland_ogui:
-			logger.debug("Disabling STEAM_OVERLAY atom")
-			_xwayland_ogui.set_overlay(_ogui_window_id, 1)
-
-	in_game_state.state_entered.connect(on_game_state_entered)
-	in_game_state.state_exited.connect(on_game_state_exited)
 
 
 # Loads persistent data like recent games launched, etc.
@@ -430,6 +456,11 @@ func update_recent_apps(app: LibraryLaunchItem) -> void:
 
 
 ## Returns a list of currently running apps
+## True when the given pid was started by OpenGamepadUI.
+func is_ogui_process(pid: int) -> bool:
+	return pid in _ogui_pids
+
+
 func get_running() -> Array[RunningApp]:
 	return _running.duplicate()
 
@@ -601,6 +632,7 @@ func _remove_running(app: RunningApp):
 
 # Checks for running apps and updates our state accordingly
 func check_running() -> void:
+	_connect_gamescope()
 	# Find the root window
 	if not _xwayland_game:
 		logger.warn("No XWayland instance exists to check for running apps")
@@ -643,6 +675,10 @@ func check_running() -> void:
 		ogui_id_to_pids[id].push_back(pid)
 	if !ogui_id_to_pids.is_empty():
 		logger.debug("Running processes:", ogui_id_to_pids)
+
+	_ogui_pids.clear()
+	for id in ogui_id_to_pids:
+		_ogui_pids.append_array(ogui_id_to_pids[id])
 
 	# Update our view of running processes and what windows they have
 	_update_pids(all_valid_windows)

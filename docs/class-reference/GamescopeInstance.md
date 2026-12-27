@@ -7,10 +7,11 @@
 
 | Returns | Signature |
 | ------- | --------- |
-| [GamescopeXWayland](../GamescopeXWayland) | [get_xwayland](./#get_xwayland)(kind: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
-| [GamescopeXWayland](../GamescopeXWayland) | [get_xwayland_by_name](./#get_xwayland_by_name)(name: [String](https://docs.godotengine.org/en/stable/classes/class_string.html)) |
-| [GamescopeXWayland[]](../GamescopeXWayland) | [get_xwaylands](./#get_xwaylands)() |
+| [GamescopeDBusXWayland](../GamescopeDBusXWayland) | [get_xwayland](./#get_xwayland)(kind: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
+| [GamescopeDBusXWayland](../GamescopeDBusXWayland) | [get_xwayland_by_name](./#get_xwayland_by_name)(name: [String](https://docs.godotengine.org/en/stable/classes/class_string.html)) |
+| [GamescopeDBusXWayland[]](../GamescopeDBusXWayland) | [get_xwaylands](./#get_xwaylands)() |
 | void | [process](./#process)() |
+| [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [rescan](./#rescan)() |
 
 
 ------------------
@@ -20,7 +21,7 @@
 ### `get_xwayland()`
 
 
-[GamescopeXWayland](../GamescopeXWayland) **get_xwayland**(kind: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
+[GamescopeDBusXWayland](../GamescopeDBusXWayland) **get_xwayland**(kind: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
 
 
 !!! note
@@ -29,7 +30,7 @@
 ### `get_xwayland_by_name()`
 
 
-[GamescopeXWayland](../GamescopeXWayland) **get_xwayland_by_name**(name: [String](https://docs.godotengine.org/en/stable/classes/class_string.html))
+[GamescopeDBusXWayland](../GamescopeDBusXWayland) **get_xwayland_by_name**(name: [String](https://docs.godotengine.org/en/stable/classes/class_string.html))
 
 
 !!! note
@@ -38,7 +39,7 @@
 ### `get_xwaylands()`
 
 
-[GamescopeXWayland[]](../GamescopeXWayland) **get_xwaylands**()
+[GamescopeDBusXWayland[]](../GamescopeDBusXWayland) **get_xwaylands**()
 
 
 !!! note
@@ -48,6 +49,15 @@
 
 
 void **process**()
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
+### `rescan()`
+
+
+[int](https://docs.godotengine.org/en/stable/classes/class_int.html) **rescan**()
 
 
 !!! note

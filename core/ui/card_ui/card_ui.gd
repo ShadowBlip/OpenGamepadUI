@@ -25,6 +25,7 @@ var _xwayland_primary := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
 var _xwayland_ogui := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
 var _xwayland_game := gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_GAME)
 var overlay_window_id := 0
+var _gamescope_setup_done := false
 
 @onready var panel := $%Panel as Panel
 @onready var ui_container := $%MenuContent as MarginContainer
@@ -38,30 +39,54 @@ var overlay_window_id := 0
 var logger = Log.get_logger("Main", Log.LEVEL.INFO)
 
 func _init() -> void:
-	# Discover the window id of OpenGamepadUI
-	if _xwayland_ogui:
+	gamescope.displays_updated.connect(_try_gamescope_setup)
+	_try_gamescope_setup()
+
+
+## Gamescope can appear after this scene loads, so discovery reruns when the
+## instance publishes a display or our window appears, and defers _setup until
+## both are found. The game display must exist before setup runs, which always
+## holds on a Deck where gamescope is up at boot.
+func _try_gamescope_setup(_window_id: int = 0) -> void:
+	if _gamescope_setup_done:
+		return
+
+	if _xwayland_ogui == null:
+		_xwayland_ogui = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_OGUI)
+	if _xwayland_primary == null:
+		_xwayland_primary = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_PRIMARY)
+	if _xwayland_game == null:
+		_xwayland_game = gamescope.get_xwayland(gamescope.XWAYLAND_TYPE_GAME)
+
+	if overlay_window_id <= 0 and _xwayland_ogui:
 		var ogui_windows := _xwayland_ogui.get_windows_for_pid(PID)
 		if not ogui_windows.is_empty():
 			overlay_window_id = ogui_windows[0]
-	
-	# Tell gamescope that we're an overlay
-	if overlay_window_id <= 0:
-		logger.error("Unable to detect Window ID. Overlay is not going to work!")
-	logger.debug("Found primary window id: {0}".format([overlay_window_id]))
+			logger.info("Found primary window id: {0}".format([overlay_window_id]))
+
+	if overlay_window_id <= 0 or not _xwayland_primary:
+		# Our window can also map after the displays exist, so retry on that too.
+		if _xwayland_ogui != null and not _xwayland_ogui.window_created.is_connected(_try_gamescope_setup):
+			_xwayland_ogui.window_created.connect(_try_gamescope_setup)
+		return
+
 	_setup(overlay_window_id)
+	_gamescope_setup_done = true
 
 
 # Lets us run as an overlay in gamescope
 func _setup(window_id: int) -> void:
-	if window_id <= 0:
+	if window_id <= 0 or not _xwayland_ogui:
 		logger.error("Unable to configure gamescope atoms")
 		return
+	# The window id only means something on the connection that owns it, so
+	# every atom write about this window goes through the overlay XWayland.
 	# Pretend to be Steam
 	# Gamescope is hard-coded to look for appId 769
-	if _xwayland_primary.set_main_app(window_id) != OK:
+	if _xwayland_ogui.set_main_app(window_id) != OK:
 		logger.error("Unable to set STEAM_GAME atom!")
 	# Sets ourselves to the input focus
-	if _xwayland_primary.set_input_focus(window_id, 1) != OK:
+	if _xwayland_ogui.set_input_focus(window_id, 1) != OK:
 		logger.error("Unable to set STEAM_INPUT_FOCUS atom!")
 
 	# As of Gamescope v3.16.3+, the baselayer atom needs to be set at the start
@@ -88,7 +113,8 @@ func _setup(window_id: int) -> void:
 				return
 			logger.warn("Unable to find a running app to tie Steam to")
 			_xwayland_game.set_app_id(window_id, 7769)
-	_xwayland_game.window_created.connect(on_window_created)
+	if _xwayland_game:
+		_xwayland_game.window_created.connect(on_window_created)
 
 
 # Called when the node enters the scene tree for the first time.
@@ -185,7 +211,7 @@ func _on_game_state_entered(_from: State) -> void:
 	input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_PASS)
 
 	# Turn off gamescope blur effect
-	_set_blur(GamescopeXWayland.BLUR_MODE_OFF)
+	_set_blur(GamescopeDBusXWayland.BLUR_MODE_OFF)
 
 	# Set gamescope input focus to off so the user can interact with the game
 	if _xwayland_ogui and _xwayland_ogui.set_input_focus(overlay_window_id, 0) != OK:
@@ -201,9 +227,17 @@ func _on_game_state_entered(_from: State) -> void:
 	# Clear all menu states
 	menu_state_machine.clear_states()
 
+	# Unmap the window entirely. A mapped transparent window is still a 769
+	# window with input focus off, and gamescope retains that profile for
+	# keyboard and pipewire audio focus.
+	get_window().hide()
+
 
 ## Invoked when the in-game state is exited
 func _on_game_state_exited(to: State) -> void:
+	# Re-map the window hidden when the game started
+	get_window().show()
+
 	# Intercept all gamepad input when not in-game
 	input_plumber.set_intercept_mode(InputPlumberInstance.INTERCEPT_MODE_ALL)
 
@@ -216,8 +250,8 @@ func _on_game_state_exited(to: State) -> void:
 		if current_popup == osk_state:
 			return
 
-	if _xwayland_primary:
-		if _xwayland_primary.set_input_focus(overlay_window_id, 1) != OK:
+	if _xwayland_ogui:
+		if _xwayland_ogui.set_input_focus(overlay_window_id, 1) != OK:
 			logger.error("Unable to set STEAM_INPUT_FOCUS atom!")
 
 	# If the in-game state still exists in the stack, set the blur state.
@@ -227,7 +261,7 @@ func _on_game_state_exited(to: State) -> void:
 		if _xwayland_primary:
 			var should_blur := settings_manager.get_value("display", "enable_overlay_blur", false) as bool
 			if should_blur and _xwayland_primary.get_focused_app_gfx() != gamescope.OVERLAY_GAME_ID:
-				_set_blur(GamescopeXWayland.BLUR_MODE_ALWAYS)
+				_set_blur(GamescopeDBusXWayland.BLUR_MODE_ALWAYS)
 
 	else:
 		_on_game_state_removed()
@@ -242,7 +276,7 @@ func _on_game_state_exited(to: State) -> void:
 ## Invoked when the in-game state is removed
 func _on_game_state_removed() -> void:
 	# Turn off gamescope blur
-	_set_blur(GamescopeXWayland.BLUR_MODE_OFF)
+	_set_blur(GamescopeDBusXWayland.BLUR_MODE_OFF)
 
 	# Un-hide the background panel
 	panel.visible = true

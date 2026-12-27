@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> Remove this line to confirm you've reviewed this PR before submitting.
+
 <h1 align="center">
   <img src="https://raw.githubusercontent.com/ShadowBlip/OpenGamepadUI/main/icon.svg" alt="OpenGamepadUI Logo" width="200">
   <br>

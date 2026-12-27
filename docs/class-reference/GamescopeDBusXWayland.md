@@ -1,4 +1,4 @@
-# GamescopeXWayland
+# GamescopeDBusXWayland
 
 **Inherits:** [Resource](https://docs.godotengine.org/en/stable/classes/class_resource.html)
 
@@ -47,6 +47,7 @@
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_input_focus](./#has_input_focus)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_notification](./#has_notification)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_overlay](./#has_overlay)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
+| [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [has_window](./#has_window)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) | [is_focusable_app](./#is_focusable_app)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [remove_app_id](./#remove_app_id)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | void | [remove_baselayer_app](./#remove_baselayer_app)() |
@@ -58,6 +59,7 @@
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [set_main_app](./#set_main_app)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [set_notification](./#set_notification)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), value: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [set_overlay](./#set_overlay)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), value: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
+| [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [set_window_state](./#set_window_state)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), input_focus: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), overlay: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [unwatch_window](./#unwatch_window)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 | [int](https://docs.godotengine.org/en/stable/classes/class_int.html) | [watch_window](./#watch_window)(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html)) |
 
@@ -388,6 +390,15 @@
 !!! note
     There is currently no description for this method. Please help us by contributing one!
 
+### `has_window()`
+
+
+[bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) **has_window**(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
 ### `is_focusable_app()`
 
 
@@ -482,6 +493,15 @@ void **request_screenshot**()
 
 
 [int](https://docs.godotengine.org/en/stable/classes/class_int.html) **set_overlay**(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), value: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
+
+
+!!! note
+    There is currently no description for this method. Please help us by contributing one!
+
+### `set_window_state()`
+
+
+[int](https://docs.godotengine.org/en/stable/classes/class_int.html) **set_window_state**(window_id: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), input_focus: [int](https://docs.godotengine.org/en/stable/classes/class_int.html), overlay: [int](https://docs.godotengine.org/en/stable/classes/class_int.html))
 
 
 !!! note
