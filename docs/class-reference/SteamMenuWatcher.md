@@ -58,7 +58,7 @@ Watches which Steam gaming-mode popup is open and emits state_changed when the o
 [bool](https://docs.godotengine.org/en/stable/classes/class_bool.html) classify_pending = <span style="color: red;">false</span>
 
 
-True while an on-screen crossing is awaiting its DevTools classification. Armed when presence fires and retired when a classification resolves, so an unclassified crossing blocks only until DevTools answers. A wedged view flapping hidden-to-large without ever showing a popup page gets dismissed into background and stops blocking the quick bar.
+True while a crossing that is on screen awaits its DevTools classification. Armed when presence fires and retired when a classification resolves, so an unclassified crossing blocks only until DevTools answers. A wedged view flapping from hidden to large without ever showing a popup page gets dismissed into background and stops blocking the quick bar.
 
 
 

@@ -6,6 +6,9 @@ class_name FocusGroupSetter
 @export_category("Focus")
 ## The focus group to grab focus on when the given signal is emitted
 @export var target: FocusGroup
+## Optional focus stack to restore instead of a fixed group. Grabbing the top
+## of the stack re-focuses the last element that held focus there.
+@export var stack: FocusStack
 
 # Signal on our parent to connect to
 var on_signal: String
@@ -21,6 +24,10 @@ func _ready() -> void:
 # of the target node for a Control node with FOCUS_ALL. When we find one, call
 # grab focus on the node.
 func _on_signal():
+	if stack and stack.current_focus():
+		stack.current_focus().grab_focus()
+		return
+
 	if not target:
 		logger.warn("No focus group target specified")
 		return
